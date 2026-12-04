@@ -106,7 +106,7 @@ export interface BackupSupport {
    * lengths to copy, and a function to call when copying is done.
    */
   hot?(record: ServerRecord, io: ConsoleIO): Promise<{ files: { rel: string; length: number }[]; finish(): Promise<void> }>;
-  /** Turns saving back on after a live backup that was cut off (Server Forge closed in the middle of it). */
+  /** Turns saving back on after a live backup that was cut off (HAMR closed in the middle of it). */
   resume?(io: ConsoleIO): Promise<void>;
 }
 
@@ -132,7 +132,7 @@ export interface AddonSupport {
   readOnly?: boolean;
   /** Adds an item by ID or link instead of a file (Space Engineers: Steam Workshop). Shows an input box on the Mods tab. */
   addById?(record: ServerRecord, input: string): Promise<{ installed: unknown[]; warnings: string[] }>;
-  /** Its mods come from the Steam Workshop: the page to browse. needsLogin: Server Forge downloads them with a signed-in Steam account. */
+  /** Its mods come from the Steam Workshop: the page to browse. needsLogin: HAMR downloads them with a signed-in Steam account. */
   workshop?: { url: string; needsLogin: boolean };
   /** Placeholder for that input box (default: a Steam Workshop link). */
   addByIdPlaceholder?: string;
@@ -197,7 +197,7 @@ export interface ChatRelayStatus {
   on: boolean;
   /** Scripting module version the pack asks for (e.g. "2.11.0-beta"). */
   moduleVersion: string | null;
-  /** What Server Forge would use if switched on now (read from the beta packs already on this server). */
+  /** What HAMR would use if switched on now (read from the beta packs already on this server). */
   suggestedVersion: string;
   /** Where that suggestion came from. */
   suggestedFrom: string;
@@ -205,7 +205,7 @@ export interface ChatRelayStatus {
   betaApis: boolean | null;
   /** server.properties prints script output to the console (content-log-console-output-enabled); the relay needs it. */
   contentLog: boolean;
-  /** The installed pack is from an older Server Forge (missing newer features such as mute). */
+  /** The installed pack is from an older HAMR (missing newer features such as mute). */
   outdated: boolean;
 }
 
@@ -256,10 +256,10 @@ export interface GameModule {
   playerCommands?: Partial<Record<'kick' | 'ban' | 'pardon' | 'op' | 'deop' | 'whitelist-add' | 'whitelist-remove', (name: string, reason: string) => string>>;
   /**
    * Games that only read commands typed into a real console window (Terraria / tModLoader ignore piped input). The
-   * server runs in its own hidden console and Server Forge types commands into it; Stop types `stop`.
+   * server runs in its own hidden console and HAMR types commands into it; Stop types `stop`.
    */
   consoleCommands?: { stop: string };
-  /** The game's own log file, read for the Console tab instead of Server Forge's (games whose output can't be captured). */
+  /** The game's own log file, read for the Console tab instead of HAMR's (games whose output can't be captured). */
   gameLog?(record: ServerRecord): string;
   /** Lines to leave out of the Console tab (e.g. hundreds of world-generation progress lines). Still read by the parser. */
   hideLine?(line: string): boolean;
@@ -306,7 +306,7 @@ export interface GameModule {
     ): string[];
   };
   /**
-   * In-game chat (Bedrock: vanilla servers don't log chat, so a small script pack made by Server Forge writes each
+   * In-game chat (Bedrock: vanilla servers don't log chat, so a small script pack made by HAMR writes each
    * message to the console as a tagged line). `sayCommand` turns a message from the panel into a console command.
    */
   chat?: {
@@ -326,7 +326,7 @@ export interface GameModule {
   /** Extra info for the overview that isn't in the log (e.g. Valheim bosses from the world save). */
   details?(record: ServerRecord): Promise<Record<string, unknown>>;
   /**
-   * Downloads/installs (or updates) the server software into record.installDir. Present on games Server Forge can set
+   * Downloads/installs (or updates) the server software into record.installDir. Present on games HAMR can set
    * up from scratch; also used for the "Update server software" button. `force` reinstalls the latest version even when
    * the installed one looks current.
    */

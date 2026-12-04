@@ -1,13 +1,23 @@
-// Acknowledge the rename once per browser/desktop profile, after the full countdown.
-const STORAGE_KEY = 'th-rebrand-server-forge-v1';
+// The rename to HAMR (Server Forge before 0.15.0, Tavern Host before 0.9.0): acknowledged once per browser/desktop
+// profile, after the full countdown. Only shown to copies updated from a version before HAMR (and the dev build).
+const STORAGE_KEY = 'hamr-rebrand-v1';
+export const HAMR_SINCE = '0.15.0';
 const HOLD_MS = 10_000;
 let acknowledged = false;
 let pending = null;
 
-function eligible(version, development) {
+const parts = (v) => (/^(\d+)\.(\d+)\.(\d+)/.exec(v || '') ?? []).slice(1, 4).map(Number);
+const older = (a, b) => {
+  const x = parts(a), y = parts(b);
+  if (x.length < 3 || y.length < 3) return false;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i];
+  return false;
+};
+
+function eligible(version, development, updatedFrom) {
   if (development) return true;
-  const match = /^(\d+)\.(\d+)\.(\d+)(?:-[\w.-]+)?$/.exec(version || '');
-  return !!match && (Number(match[1]) > 0 || Number(match[2]) >= 9);
+  // Updated to HAMR from Server Forge (or older): from a version before HAMR_SINCE to one at or after it.
+  return !!updatedFrom && !older(version, HAMR_SINCE) && older(updatedFrom, HAMR_SINCE);
 }
 
 function waitForOtherDialogs(dialog) {
@@ -20,16 +30,18 @@ function waitForOtherDialogs(dialog) {
   });
 }
 
-export function showRebrandAnnouncement({ version, development = false, loadNotes, renderNotes } = {}) {
-  if (!eligible(version, development) || acknowledged) return Promise.resolve(false);
+export function showRebrandAnnouncement({ version, development = false, updatedFrom = null, legacyUntil = null, loadNotes, renderNotes } = {}) {
+  if (!eligible(version, development, updatedFrom) || acknowledged) return Promise.resolve(false);
   try { if (localStorage.getItem(STORAGE_KEY) === 'acknowledged') { acknowledged = true; return Promise.resolve(false); } } catch {}
   if (pending) return pending;
   pending = (async () => {
     const dialog = document.getElementById('rebrandDialog');
     const button = document.getElementById('rebrandContinue');
+    const tourButton = document.getElementById('rebrandTour');
     const timerText = document.getElementById('rebrandCountdown');
     await waitForOtherDialogs(dialog);
-    const notesVersion = development ? '0.9.0' : String(version).split('-')[0];
+    const notesVersion = development ? HAMR_SINCE : String(version).split('-')[0];
+    if (legacyUntil) document.getElementById('rebrandLegacyUntil').textContent = legacyUntil;
     document.getElementById('rebrandReleaseVersion').textContent = notesVersion;
     const notesBody = document.getElementById('rebrandReleaseBody');
     notesBody.textContent = 'Loading release notes…';
@@ -43,12 +55,14 @@ export function showRebrandAnnouncement({ version, development = false, loadNote
       // Monotonic time: clock changes and repeated clicks cannot shorten the hold.
       const deadline = performance.now() + HOLD_MS;
       button.disabled = true;
+      tourButton.disabled = true;
       button.textContent = 'Continue in 10 seconds';
       timerText.textContent = 'Please take a moment to read about the new name.';
       const update = () => {
         const seconds = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
         unlocked = seconds === 0;
         button.disabled = !unlocked;
+        tourButton.disabled = !unlocked;
         button.textContent = unlocked ? 'Got it — same app, new name' : `Continue in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`;
         if (unlocked) { timerText.textContent = 'You can now continue. This announcement will not appear again on this device.'; clearInterval(interval); }
       };
@@ -64,10 +78,13 @@ export function showRebrandAnnouncement({ version, development = false, loadNote
       };
       const cancel = event => { update(); if (!unlocked) event.preventDefault(); else acknowledge(); };
       const click = () => { update(); if (unlocked) { acknowledge(); dialog.close(); } };
+      // "Show me around": the same as Continue, then the tour of the new layout.
+      const tour = () => { update(); if (unlocked) { acknowledge(); dialog.close(); window.hamrTour?.start(); } };
       const close = () => {
         clearInterval(interval);
         dialog.removeEventListener('cancel', cancel);
         button.removeEventListener('click', click);
+        tourButton.removeEventListener('click', tour);
         acknowledge();
         pending = null;
         resolve(unlocked);
@@ -75,6 +92,7 @@ export function showRebrandAnnouncement({ version, development = false, loadNote
       dialog.addEventListener('cancel', cancel);
       dialog.addEventListener('close', close, { once: true });
       button.addEventListener('click', click);
+      tourButton.addEventListener('click', tour);
       dialog.showModal();
       document.getElementById('rebrandTitle').focus();
     });

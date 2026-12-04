@@ -1,5 +1,5 @@
 // SteamCMD: Valve's official command-line tool for installing and updating dedicated servers (anonymously, no Steam
-// account needed). Server Forge downloads it into its own data folder the first time a Steam game server needs it.
+// account needed). HAMR downloads it into its own data folder the first time a Steam game server needs it.
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, readdirSync, statSync, readFileSync, writeFileSync, type Dirent } from 'node:fs';
 import { trackDownload } from './platform/mod-downloads.ts';
 import { spawn } from 'node:child_process';
@@ -164,8 +164,8 @@ export async function latestBuild(appId: number): Promise<{ build: string; updat
 }
 
 // ---------- Steam sign-in, for Workshop downloads ----------
-// The password and Steam Guard code are typed into SteamCMD's own window and never reach Server Forge. SteamCMD keeps its
-// own saved login in its folder; Server Forge only remembers the account name. Game server installs stay anonymous.
+// The password and Steam Guard code are typed into SteamCMD's own window and never reach HAMR. SteamCMD keeps its
+// own saved login in its folder; HAMR only remembers the account name. Game server installs stay anonymous.
 
 const accountFile = () => dataPath('steam-login.json');
 
@@ -206,15 +206,15 @@ export async function openSteamLogin(username: unknown): Promise<void> {
   if (isLinux) {
     // The first terminal found, with the flag that makes it run a command (SteamOS has konsole).
     const terminals: [string, string[]][] = [['konsole', ['-e']], ['gnome-terminal', ['--']], ['ptyxis', ['--']], ['kgx', ['--']], ['xfce4-terminal', ['-x']], ['x-terminal-emulator', ['-e']], ['kitty', []], ['alacritty', ['-e']], ['xterm', ['-e']]];
-    const script = `./steamcmd.sh +login "$1" +quit; echo; echo "Done. Press Enter to close this window, then go back to Server Forge."; read x`;
+    const script = `./steamcmd.sh +login "$1" +quit; echo; echo "Done. Press Enter to close this window, then go back to HAMR."; read x`;
     const found = terminals.find(([t]) => findOnPath(t));
     if (!found || (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY)) {
-      throw new Error(`This system has no terminal window Server Forge can open. Sign in by hand, in a terminal on this system: cd "${steamCmdDir()}" && ./steamcmd.sh +login ${name} +quit`);
+      throw new Error(`This system has no terminal window HAMR can open. Sign in by hand, in a terminal on this system: cd "${steamCmdDir()}" && ./steamcmd.sh +login ${name} +quit`);
     }
     spawn(found[0], [...found[1], 'sh', '-c', script, 'sh', name], { cwd: steamCmdDir(), detached: true, stdio: 'ignore' }).unref();
     return;
   }
-  spawn('cmd.exe', ['/c', `start "Server Forge - Steam sign-in" cmd /c "steamcmd.exe +login ${name} +quit & echo. & echo Done. Press a key to close this window, then go back to Server Forge. & pause >nul"`], {
+  spawn('cmd.exe', ['/c', `start "HAMR - Steam sign-in" cmd /c "steamcmd.exe +login ${name} +quit & echo. & echo Done. Press a key to close this window, then go back to HAMR. & pause >nul"`], {
     cwd: steamCmdDir(),
     detached: true,
     stdio: 'ignore',
@@ -267,7 +267,7 @@ export async function steamLoginWithPassword(username: unknown, password: unknow
   if (/Steam Guard|Two-factor|TwoFactor|AuthCode|Logon ?Denied/i.test(out)) {
     throw new Error(guard
       ? "Steam didn't accept that Steam Guard code. Codes change every 30 seconds (Steam app) or come by email: enter the newest one and sign in again."
-      : 'Steam wants a Steam Guard code: enter the code from your Steam app or email, and sign in again. If the Steam app asks you to approve the sign-in instead, approve it while Server Forge waits.');
+      : 'Steam wants a Steam Guard code: enter the code from your Steam app or email, and sign in again. If the Steam app asks you to approve the sign-in instead, approve it while HAMR waits.');
   }
   const failed = /FAILED[^\n]*|ERROR![^\n]*/i.exec(out)?.[0];
   throw new Error(`Steam sign-in didn't finish${failed ? `: ${failed.trim()}` : ' (no answer from Steam within 3 minutes).'}`);

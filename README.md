@@ -1,13 +1,13 @@
-# Server Forge
+# HAMR
 
-> **Beta:** Server Forge and SF Mod Manager are both in beta. They're actively being worked on and updates are frequent, so expect changes and the odd rough edge. Please report problems on the [Issues](https://github.com/Volatile111/server-forge/issues) page (or **Help → Report a problem** in either app).
+> **Beta:** HAMR and HAMR Mods are both in beta. They're actively being worked on and updates are frequent, so expect changes and the odd rough edge. Please report problems on the [Issues](https://github.com/Volatile111/server-forge/issues) page (or **Help → Report a problem** in either app).
 
-Server Forge is a Windows and Linux app for running your own game servers from one panel. It supports Minecraft Bedrock, Minecraft Java (including BungeeCord networks), Valheim, Terraria (vanilla and tModLoader), Satisfactory, Space Engineers, Factorio, Palworld, Enshrouded, V Rising, Project Zomboid and 7 Days to Die.
+HAMR is a Windows and Linux app for running your own game servers from one panel. It supports Minecraft Bedrock, Minecraft Java (including BungeeCord networks), Valheim, Terraria (vanilla and tModLoader), Satisfactory, Space Engineers, Factorio, Palworld, Enshrouded, V Rising, Project Zomboid and 7 Days to Die.
 
 - Start, stop and restart servers, with a live console, player list and countdowns that warn players first.
 - Run servers on other systems too (nodes), managed from one main panel.
 - Automatic backups, plus a world integrity check that warns you before a damaged world gets backed up over a good one.
-- Automatic game updates, and Server Forge updates itself too.
+- Automatic game updates, and HAMR updates itself too.
 - Mods and addons: Valheim mods from Thunderstore, Hexium and Nexus Mods, Minecraft addons, mods and plugins (CurseForge, Modrinth and others), tModLoader mods, Steam Workshop mods for Space Engineers, Factorio mods from the mod portal, and Satisfactory mods through Satisfactory Mod Manager.
 - Mod settings: edit Valheim (BepInEx) and Minecraft Java mod and plugin config files from the Mods tab. Valheim settings can be sent to players.
 - Valheim: server profiles (world plus mods), difficulty presets and world modifiers, and admin, ban and allow-list controls.
@@ -17,30 +17,32 @@ Server Forge is a Windows and Linux app for running your own game servers from o
 
 ## New names, same servers and mods
 
-Tavern Host is now **Server Forge**, and Tavern Client Mod Manager is now **SF Mod Manager**. Existing server records, accounts, mods, profiles, share links and saved colours are kept. The internal application IDs and data folders stay the same so upgrading does not create a second setup.
+Server Forge (once Tavern Host) is now **HAMR**, short for **Hosting And Mod Relay**, and SF Mod Manager is now **HAMR Mods**. Existing server records, accounts, mods, profiles, share links and saved colours are kept. The internal application IDs and data folders stay the same so upgrading does not create a second setup.
+
+**Link codes:** node codes, API keys and mod links now start with `hamrnode://`, `hamr_` and `hamrmods://`. The old ones (`thnode://`, `th_`, `thmods://`, `sfai_`) keep working until April 3, 2027. After each update until then, HAMR lists any you still use and can renew most of them for you; HAMR Mods converts saved mod links by itself.
 
 New releases include the new installer names and identical legacy-named copies for older automatic updaters. The existing GitHub repository URLs continue to be used during this transition.
 
-**Appearance:** Forge blue is the new default. Server Forge's **Classic / Neon UI** button beside the colour wheel switches the appearance. Neon adds frosted panels and animated effects; Classic stays the lightweight default. Existing colour choices are retained.
+**Appearance:** the same three colours as VAYTA: **Neon blue** (the default), **Orange** and **Graphite**, plus any colour from the wheel. The **Classic / Neon** button beside the colour wheel switches the look. Neon adds frosted panels and animated effects; Classic stays the lightweight default.
 
 ## Downloads
 
 | App | Who it's for | Download |
 |---|---|---|
-| **Server Forge** | Server owners | [Latest release](https://github.com/Volatile111/server-forge/releases/latest) |
-| **SF Mod Manager** | Players (Valheim, Minecraft Java, Satisfactory, Star Valor and more) | [Latest release](https://github.com/Volatile111/sf-mod-manager-releases/releases/latest) |
+| **HAMR** | Server owners | [Latest release](https://github.com/Volatile111/server-forge/releases/latest) |
+| **HAMR Mods** | Players (Valheim, Minecraft Java, Satisfactory, Star Valor and more) | [Latest release](https://github.com/Volatile111/sf-mod-manager-releases/releases/latest) |
 
 Both apps tell you when a new version is out and can install it for you.
 
 ## Quick start (server owners)
 
-1. **Install.** Download `Server-Forge-Setup-<version>.exe` from the latest release and run it. Server Forge opens when it's done and asks you to create the owner account.
-2. **Create a server.** Click **+ New**, pick the game, give it a name and a folder, and Server Forge downloads the official server software. Already have a server? Use **Import** and point it at the folder.
+1. **Install.** Download `HAMR-Setup-<version>.exe` from the latest release and run it. HAMR opens when it's done and asks you to create the owner account.
+2. **Create a server.** Click **+ New**, pick the game, give it a name and a folder, and HAMR downloads the official server software. Already have a server? Use **Import** and point it at the folder.
 3. **Start it.** Players on your own network can join straight away with the IP and port shown under the server's name.
 4. **Let friends outside your network join.** Click **🌐 Port forwarding** under the server's name. It lists exactly which ports to forward on your router, and your public IP for players to use.
-5. **Mods for players (optional).** On the server's **Mods** tab, add mods, then turn on **Share mods with players**. Players install SF Mod Manager and paste the link once. Valheim and modded Minecraft Java mods then stay matched to the server; Satisfactory players get the mod list for Satisfactory Mod Manager; other games get the join details.
+5. **Mods for players (optional).** On the server's **Mods** tab, add mods, then turn on **Share mods with players**. Players install HAMR Mods and paste the link once. Valheim and modded Minecraft Java mods then stay matched to the server; Satisfactory players get the mod list for Satisfactory Mod Manager; other games get the join details.
 
-Your game servers keep running when you close the Server Forge window, and while it updates.
+Your game servers keep running when you close the HAMR window, and while it updates.
 
 ## Quick start (players)
 
@@ -72,29 +74,29 @@ If an AppImage won't open on an older Ubuntu, install `libfuse2` (`libfuse2t64` 
 | Space Engineers | Not available |
 | Minecraft Bedrock with Endstone | Not available yet |
 
-Steam servers need SteamCMD's 32-bit libraries. SteamOS has them; on other distros Server Forge tells you the exact command to run.
+Steam servers need SteamCMD's 32-bit libraries. SteamOS has them; on other distros HAMR tells you the exact command to run.
 
 **Mods that behave differently:**
 
-- **Palworld UE4SS mods don't run on the Linux server**, because UE4SS is Windows code. Server Forge warns you on the Mods tab. Other Palworld mods install, but whether the Linux server loads them hasn't been confirmed yet.
-- **Valheim players** have to paste one launch option into Steam once. SF Mod Manager shows it, with a Copy button, on the Valheim tab.
-- **The Star Valor tab** isn't available in SF Mod Manager on Linux yet.
+- **Palworld UE4SS mods don't run on the Linux server**, because UE4SS is Windows code. HAMR warns you on the Mods tab. Other Palworld mods install, but whether the Linux server loads them hasn't been confirmed yet.
+- **Valheim players** have to paste one launch option into Steam once. HAMR Mods shows it, with a Copy button, on the Valheim tab.
+- **The Star Valor tab** isn't available in HAMR Mods on Linux yet.
 - **Virus scanning** uses ClamAV if it's installed. Without it, mods only get the behaviour scan.
 
 **Running without a desktop:** the `.deb` and `.rpm` can run just the service on a headless machine, and you then manage it from a browser or a main panel:
 
 ```
-cd "/opt/Server Forge/resources/app"
-PANEL_DATA_DIR="$HOME/.config/Server Forge/data" ELECTRON_RUN_AS_NODE=1 "/opt/Server Forge/server-forge" dist/main.js
+cd "/opt/HAMR/resources/app"
+PANEL_DATA_DIR="$HOME/.config/Server Forge/data" ELECTRON_RUN_AS_NODE=1 "/opt/HAMR/server-forge" dist/main.js
 ```
 
 ## Privacy
 
-Server Forge and the mod manager don't collect or send any usage data. They only contact these services, and only for the feature named:
+HAMR and the mod manager don't collect or send any usage data. They only contact these services, and only for the feature named:
 
 | Service | Why |
 |---|---|
-| GitHub | Checking for and downloading new versions of Server Forge and the mod manager, and downloading the BepInEx mod loader |
+| GitHub | Checking for and downloading new versions of HAMR and the mod manager, and downloading the BepInEx mod loader |
 | Mojang / Microsoft, Steam (SteamCMD), PaperMC, Fabric, Forge, NeoForge, Sponge, SpigotMC, BungeeCord, terraria.org, tModLoader (GitHub) | Downloading and updating server software (and Microsoft's XNA Framework for vanilla Terraria) |
 | Adoptium, Microsoft (.NET) | Downloading the Java runtime Minecraft Java servers need, and the .NET runtime tModLoader needs |
 | Mojang (api.mojang.com), mc-heads.net | Looking up Minecraft Java player names for the player lists, and showing player head pictures |
@@ -104,11 +106,11 @@ Server Forge and the mod manager don't collect or send any usage data. They only
 | Discord | Sending a server's notifications to the Discord webhook you set for it |
 | api.ipify.org | Looking up your public IP, for share links, port forwarding help and the "public IP changed" warning |
 
-Everything else (accounts, servers, settings, backups, logs) stays on your own system. Players' mod managers only connect to your Server Forge through the share link you give them.
+Everything else (accounts, servers, settings, backups, logs) stays on your own system. Players' mod managers only connect to your HAMR through the share link you give them.
 
 ## API
 
-Server Forge has an HTTP API for bots, dashboards and other programs: start and stop servers, send commands, read players and the console, run backups, manage mods and more. Make an API key in **Settings → API keys**. Every request is listed in [API.md](API.md) (also shown in the app under **Settings → API reference**).
+HAMR has an HTTP API for bots, dashboards and other programs: start and stop servers, send commands, read players and the console, run backups, manage mods and more. Make an API key in **Settings → API keys**. Every request is listed in [API.md](API.md) (also shown in the app under **Settings → API reference**).
 
 ## Running from source
 
@@ -116,14 +118,14 @@ You need Node.js 24 or newer.
 
 ```
 npm install
-npm run desktop          # the Server Forge desktop app
+npm run desktop          # the HAMR desktop app
 npm run client           # the mod manager
-npm run dist             # build the Server Forge installer (release/)
+npm run dist             # build the HAMR installer (release/)
 npm run dist:client      # build the mod manager installer
-npm run release          # build Server Forge and publish it as a GitHub release (needs GH_TOKEN)
+npm run release          # build HAMR and publish it as a GitHub release (needs GH_TOKEN)
 npm run release:client   # build the mod manager and publish it to tavern-client-releases
 ```
 
 ## Licence
 
-GPL-3.0. See [LICENSE](LICENSE). Server Forge is not affiliated with Mojang, Microsoft, Iron Gate, Coffee Stain, Valve, Keen Software House, Re-Logic, Wube Software, Pocketpair, Keen Games, Stunlock Studios, The Indie Stone, The Fun Pimps, Discord, Thunderstore, Hexium, Nexus Mods or CurseForge.
+GPL-3.0. See [LICENSE](LICENSE). HAMR is not affiliated with Mojang, Microsoft, Iron Gate, Coffee Stain, Valve, Keen Software House, Re-Logic, Wube Software, Pocketpair, Keen Games, Stunlock Studios, The Indie Stone, The Fun Pimps, Discord, Thunderstore, Hexium, Nexus Mods or CurseForge.

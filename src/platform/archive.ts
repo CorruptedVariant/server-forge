@@ -108,7 +108,7 @@ export async function unzipFile(zip: string, dest: string): Promise<void> {
         continue;
       }
       if ((e.mode & 0o170000) === 0o120000) continue; // symbolic links: could point anywhere, and no game server zip needs them
-      if (e.method !== 0 && e.method !== 8) throw new Error(`The zip uses a compression method Server Forge can't read (${e.name}).`);
+      if (e.method !== 0 && e.method !== 8) throw new Error(`The zip uses a compression method HAMR can't read (${e.name}).`);
       mkdirSync(path.dirname(target), { recursive: true });
       const local = readAt(fd, e.offset, 30);
       if (local.length < 30 || local.readUInt32LE(0) !== 0x04034b50) throw new Error('The zip file is damaged.');

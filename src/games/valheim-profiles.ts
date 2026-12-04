@@ -1,6 +1,6 @@
 // Valheim server profiles: one server, several setups. A profile is a world (save) plus which mods are on, or
 // "vanilla" (the server's BepInEx switched off, so it runs plain Valheim without removing any mod). Switching sets the
-// server's world and mod switches; the players' Tavern Client Mod Manager follows automatically, because the shared mod
+// server's world and mod switches; the players' HAMR Mods follows automatically, because the shared mod
 // list is whatever is switched on. The active profile follows what the owner changes (world in Settings, mod switches),
 // so switching away and back restores it exactly.
 import { existsSync, readdirSync, statSync } from 'node:fs';

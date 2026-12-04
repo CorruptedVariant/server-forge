@@ -24,7 +24,7 @@ x-portals:
     port: 8191
     path: /
 x-notes: |
-  # Server Forge
+  # HAMR
   Open Web UI (HTTPS 8191). The certificate is self-signed.
   The initial sfadmin password is in the app Logs. Change it after signing in.
   Worlds, accounts, mods and backups live in the persistent state mount.

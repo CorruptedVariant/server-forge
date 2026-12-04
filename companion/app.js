@@ -80,7 +80,7 @@ function render() {
   const beta = document.createElement('span');
   beta.className = 'beta-badge';
   beta.textContent = 'Beta';
-  beta.title = 'SF Mod Manager is in beta: it is actively being worked on and updates are frequent.';
+  beta.title = 'HAMR Mods is in beta: it is actively being worked on and updates are frequent.';
   $('appVersion').appendChild(beta);
   $('devBanner').hidden = !st.dev;
   if (st.dev && !document.title.endsWith('(DEV)')) document.title += ' (DEV)'; // the window title follows the page's
@@ -190,7 +190,7 @@ function render() {
       for (const m of p?.remove ?? []) details.push(`− ${m.name}`);
       box.append(el('div', 'muted small', `${l.manifest.mods.length} mod${l.manifest.mods.length === 1 ? '' : 's'} for players${details.length ? ` · ${details.join(' · ')}` : ''}`));
       if (!l.manifest.mods.length) {
-        box.append(el('div', 'warn small', "This server isn't sharing any mods right now. If it should be, the owner can see why in Server Forge → Mods → Share mods with players (for example mods added with another mod manager need taking over first)."));
+        box.append(el('div', 'warn small', "This server isn't sharing any mods right now. If it should be, the owner can see why in HAMR → Mods → Share mods with players (for example mods added with another mod manager need taking over first)."));
       }
     }
     links.append(box);
@@ -688,7 +688,7 @@ $('btnUpdateApp').addEventListener('click', async (e) => {
     if (!picked) return;
     const cmp = picked.version.split('.').map(Number).reduce((r, n, i) => r || n - (picked.current.split('.').map(Number)[i] ?? 0), 0);
     const note = cmp > 0 ? '' : cmp === 0 ? '\n\nThat is the version you already have (it will be reinstalled).' : '\n\nThat is an OLDER version than the one you have.';
-    if (!await confirmBox(`Update SF Mod Manager from ${picked.current} to ${picked.version || 'the version in that file'}?${note}\n\nThe app closes, an "Updating" window shows the progress, and the new version opens by itself. Your mods and settings are kept.`)) return;
+    if (!await confirmBox(`Update HAMR Mods from ${picked.current} to ${picked.version || 'the version in that file'}?${note}\n\nThe app closes, an "Updating" window shows the progress, and the new version opens by itself. Your mods and settings are kept.`)) return;
     await api.runUpdate();
     toast('Updating… watch the "Updating" window');
   } catch (err) {
@@ -707,7 +707,7 @@ async function checkAppUpdate(force = false) {
   }
   const u = appUpdate;
   $('updateBanner').hidden = !u.available;
-  $('updateText').textContent = u.available ? `SF Mod Manager ${u.latest} is available (you have ${u.current}).` : '';
+  $('updateText').textContent = u.available ? `HAMR Mods ${u.latest} is available (you have ${u.current}).` : '';
   $('btnInstallAppUpdate').hidden = !u.canInstall;
   $('settingsDot').hidden = !u.available;
   const status = u.available
@@ -722,7 +722,7 @@ async function checkAppUpdate(force = false) {
   if (force && !u.available && !u.error) toast('You have the latest version');
 }
 
-/** Settings → Update SF Mod Manager: this version, the newest one and what's new in it. */
+/** Settings → Update HAMR Mods: this version, the newest one and what's new in it. */
 function renderUpdateSettings(status) {
   const u = appUpdate;
   const box = $('appUpdateInfo');
@@ -789,7 +789,7 @@ $('btnAbout').addEventListener('click', (e) => {
   const v = st?.version ?? '';
   $('aboutVersion').textContent = v ? `v${v}` : '';
   // The bug report form fills in which app and version by itself.
-  $('aboutReport').href = `https://github.com/CorruptedVariant/server-forge/issues/new?template=bug_report.yml&app=${encodeURIComponent('SF Mod Manager')}&version=${encodeURIComponent(v)}`;
+  $('aboutReport').href = `https://github.com/CorruptedVariant/server-forge/issues/new?template=bug_report.yml&app=${encodeURIComponent('HAMR Mods')}&version=${encodeURIComponent(v)}`;
   $('aboutDialog').showModal();
 });
 $('aboutClose').addEventListener('click', () => $('aboutDialog').close());
@@ -935,7 +935,7 @@ function showReview(review, game = 'valheim') {
       body.append(row);
     }
     for (const r of srv.removals) body.append(el('div', 'change', `− Remove ${r} (the server no longer uses it)`));
-    for (const u of srv.unavailable ?? []) body.append(el('div', 'change blocked', `⚠ Can't download ${u}. Ask the server owner to check it in Server Forge (Mods → Share mods with players). The other mods still install.`));
+    for (const u of srv.unavailable ?? []) body.append(el('div', 'change blocked', `⚠ Can't download ${u}. Ask the server owner to check it in HAMR (Mods → Share mods with players). The other mods still install.`));
     // Mod settings the server owner sends: only these values change in the player's config files.
     for (const s of srv.settings ?? []) {
       const row = el('div', 'change');
@@ -970,7 +970,7 @@ async function prepareAndReview(thenLaunch) {
         const empty = st.links.filter((l) => l.game === 'valheim' && l.ok && !l.manifest.mods.length).map((l) => l.server);
         log(empty.length ? `${empty.join(', ')} isn't sharing any mods right now.` : 'Your mods already match the server.');
         if (thenLaunch) await api.launch();
-        else toast(empty.length ? `${empty.join(', ')} isn't sharing any mods (the owner can check why in Server Forge)` : 'Already up to date', !!empty.length);
+        else toast(empty.length ? `${empty.join(', ')} isn't sharing any mods (the owner can check why in HAMR)` : 'Already up to date', !!empty.length);
         return;
       }
       afterReview = thenLaunch ? () => api.launch() : null;
@@ -1178,7 +1178,7 @@ api.on('auto-synced', (summary) => {
 });
 api.on('state-changed', refresh);
 
-// ---------- colour theme (hue picker, bottom-left; same as Server Forge) ----------
+// ---------- colour theme (hue picker, bottom-left; same as HAMR) ----------
 
 const DEFAULT_HUE = 214; // Forge blue; existing saved choices are kept.
 const PRESET_HUES = [214, 32, 0, 50, 95, 145, 185, 265, 300, 330];

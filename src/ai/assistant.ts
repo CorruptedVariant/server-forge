@@ -1,8 +1,8 @@
-// The SF Assistant: chat sessions with Claude or ChatGPT inside Server Forge.
+// The HAMR Assistant: chat sessions with Claude or ChatGPT inside HAMR.
 //
-// The AI has no tools of its own (no shell, no files, no web). It works only through Server Forge's MCP tools
+// The AI has no tools of its own (no shell, no files, no web). It works only through HAMR's MCP tools
 // (src/ai/mcp.ts), with a short-lived token that carries the permissions of the person chatting, so it can never do
-// more in Server Forge than they could themselves. Each session belongs to the person who made it.
+// more in HAMR than they could themselves. Each session belongs to the person who made it.
 //
 // A session can have a server as its working folder: the AI is told which server it is working on and its folder.
 import { EventEmitter } from 'node:events';
@@ -228,16 +228,16 @@ export function stop(p: Principal, id: string) {
 function systemPrompt(s: Session, p: Principal) {
   const tools = TOOLS.map((t) => `- ${t.name}: ${t.title}`).join('\n');
   return [
-    'You are the SF Assistant, built into Server Forge, a control panel for hosting game servers (Minecraft Java and Bedrock, Valheim, Palworld, Project Zomboid, BeamMP and more).',
-    `You are helping ${p.name}. You act with their Server Forge permissions: when a tool says "Not allowed", they don't have that permission, so tell them plainly instead of trying another way.`,
-    'Your only tools are the Server Forge tools below. You cannot run programs, browse the web or open files outside Server Forge; say so if asked.',
+    'You are the HAMR Assistant, built into HAMR, a control panel for hosting game servers (Minecraft Java and Bedrock, Valheim, Palworld, Project Zomboid, BeamMP and more).',
+    `You are helping ${p.name}. You act with their HAMR permissions: when a tool says "Not allowed", they don't have that permission, so tell them plainly instead of trying another way.`,
+    'Your only tools are the HAMR tools below. You cannot run programs, browse the web or open files outside HAMR; say so if asked.',
     tools,
     s.serverId
       ? `WORKING ON: the server "${s.serverName}" (id ${s.serverId})${s.serverDir ? `, folder ${s.serverDir}` : ''}. Assume questions are about this server unless the user names another. File paths in the file tools are relative to its folder.`
-      : 'WORKING ON: all servers. Use sf_list_servers to find server ids.',
+      : 'WORKING ON: all servers. Use hamr_list_servers to find server ids.',
     'How to work:',
     '- Look before you change anything: read the console, settings or file first.',
-    '- Before something that affects players (stop, restart, kick, ban, changing the world) say what you are about to do. Check sf_players first; when people are online use a countdown or ask the user.',
+    '- Before something that affects players (stop, restart, kick, ban, changing the world) say what you are about to do. Check hamr_players first; when people are online use a countdown or ask the user.',
     '- Never delete or overwrite files or backups unless the user clearly asked for that.',
     '- Most setting and file changes need a restart; say so instead of restarting on your own.',
     '- Be concise. Use short paragraphs or bullet points; plain language, no jargon.',
@@ -262,12 +262,12 @@ function codexFor(a: eng.Account, token: string): Promise<eng.AppServer> {
   const entry: { srv: eng.AppServer | null; starting: Promise<eng.AppServer> | null } = { srv: null, starting: null };
   codexServers.set(key, entry);
   entry.starting = (async () => {
-    const s = new eng.AppServer(a, { SF_AI_TOKEN: token });
+    const s = new eng.AppServer(a, { HAMR_AI_TOKEN: token });
     s.onRequest = async (method, p) => {
-      // Codex asks before MCP tools that change things; Server Forge's own permission checks already apply to them.
+      // Codex asks before MCP tools that change things; HAMR's own permission checks already apply to them.
       if (method === 'mcpServer/elicitation/request' && p?._meta?.codex_approval_kind === 'mcp_tool_call' && p?.serverName === 'serverforge') return { action: 'accept', content: null, _meta: null };
       if (method === 'mcpServer/elicitation/request') return { action: 'decline', content: null, _meta: null };
-      throw new Error('Not available in Server Forge.');
+      throw new Error('Not available in HAMR.');
     };
     s.on('notification', (method: string, p: any) => {
       if (method === 'account/rateLimits/updated') eng.readCodexLimits(a.id, { rateLimits: p.rateLimits });
@@ -369,7 +369,7 @@ async function codexTurn(s: Session, a: eng.Account, p: Principal, msg: string, 
     cwd: eng.scratchDir(`s-${s.id}`),
     approvalPolicy: 'never',
     sandbox: 'read-only',
-    config: eng.codexThreadConfig({ url: mcpUrl, tokenEnv: 'SF_AI_TOKEN' }),
+    config: eng.codexThreadConfig({ url: mcpUrl, tokenEnv: 'HAMR_AI_TOKEN' }),
     baseInstructions: systemPrompt(s, p),
     ...(s.model && s.model !== 'default' ? { model: s.model } : {}),
   };
@@ -416,7 +416,7 @@ async function codexTurn(s: Session, a: eng.Account, p: Principal, msg: string, 
           onEvent({ type: 'tool_result', isError: !!n.item.error || !!n.item.result?.isError, text: n.item.error?.message ?? content.map((c: any) => c.text ?? '').join('\n').slice(0, 2000) });
         }
       } else if (method === 'turn/completed') {
-        if (violation) return finish(new Error(`The AI tried to use "${violation}", which Server Forge doesn't allow, so the turn was stopped.`));
+        if (violation) return finish(new Error(`The AI tried to use "${violation}", which HAMR doesn't allow, so the turn was stopped.`));
         if (signal.aborted) return finish(new Error('Stopped.'));
         if (n.turn?.status === 'failed') return finish(new Error(n.turn?.error?.message ?? 'ChatGPT failed.'));
         finish();

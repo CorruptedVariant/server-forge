@@ -153,7 +153,7 @@ export const PAL_SETTINGS: PalSetting[] = [
   int('ChatPostLimitPerMinute', 'Chat messages per minute', 'Most messages a player can send per minute.', VOICE, { min: 0 }),
 
   // ----- Connections -----
-  bool('bAllowClientMod', 'Allow modded players', 'Players with mods on can join. Turning it off locks out anyone using SF Mod Manager mods.', NET),
+  bool('bAllowClientMod', 'Allow modded players', 'Players with mods on can join. Turning it off locks out anyone using HAMR Mods mods.', NET),
   { key: 'CrossplayPlatforms', label: 'Allowed platforms', desc: 'Platforms that can join, written as (Steam,Xbox,PS5,Mac).', type: 'list', section: NET },
   bool('bUseAuth', 'Check player accounts', undocumented, NET, { advanced: true }),
   text('BanListURL', 'Ban list address', undocumented, NET, { advanced: true }),
@@ -177,7 +177,7 @@ export const PAL_SETTINGS: PalSetting[] = [
   dec('PlayerDataPalStorageUpdateCheckTickInterval', 'Pal storage check interval', undocumented, PERF, { advanced: true }),
 ];
 
-/** Set on the Settings tab, or by Server Forge itself: changing them here would be overwritten at the next start. */
+/** Set on the Settings tab, or by HAMR itself: changing them here would be overwritten at the next start. */
 export const PAL_MANAGED = new Set([
   'ServerName',
   'ServerDescription',

@@ -1,17 +1,17 @@
 // Player helper: answers players' questions on a live Minecraft Bedrock server. A port of AIDA's server helper.
-// A player puts the trigger word (in capitals) in a chat message; Server Forge checks who they are, asks the AI and
+// A player puts the trigger word (in capitals) in a chat message; HAMR checks who they are, asks the AI and
 // sends the answer back privately to that player (recorded in chat history, so a Discord relay sees it too), or, if the
 // owner picked that, to everyone in the game. Confirmation codes, staff command results and staff-only answers are
 // private either way: in game they skip the chat history too, so they never reach Discord.
 //
 // It is walled off on purpose. Player messages are written by strangers, so:
-// - The AI gets no tools at all: no Server Forge tools, no shell, no files, no web, an empty working folder and a
+// - The AI gets no tools at all: no HAMR tools, no shell, no files, no web, an empty working folder and a
 //   fresh conversation per question. If it starts anything other than a message, the turn is stopped and nothing is
 //   sent.
 // - It can only ask for things through a fixed JSON answer: reply, read one of the knowledge documents for the
-//   asker's level, or run a console command. Server Forge decides who the asker is and what they may do; nothing the
+//   asker's level, or run a console command. HAMR decides who the asker is and what they may do; nothing the
 //   model or the player writes can change that.
-// - Access is checked again on every question: the name must be on the staff list, the Xbox ID (XUID) Server Forge
+// - Access is checked again on every question: the name must be on the staff list, the Xbox ID (XUID) HAMR
 //   saw them join with must match, they must carry a staff tag in game, and full access also needs operator in the
 //   server's permissions.json. Anything that doesn't line up is answered as a normal player and logged as an alert.
 // - Console commands pass checkCommand. Operator and permission commands, rank/staff tags, script events, functions
@@ -237,7 +237,7 @@ class Helper {
     this.emitState();
   }
 
-  // ---------- Server Forge ----------
+  // ---------- HAMR ----------
 
   /** The helper's own access: only this server, only seeing it, its console and files, and typing commands. */
   private key() {
@@ -350,7 +350,7 @@ class Helper {
       return fail(`couldn't read the player list (${(err as Error).message})`);
     }
     const p = players.find((x) => String(x.name).toLowerCase() === entry.name.toLowerCase());
-    if (!p?.online) return fail('not online according to Server Forge');
+    if (!p?.online) return fail('not online according to HAMR');
     if (String(p.id ?? p.platformId ?? '') !== entry.xuid) return fail(`Xbox ID ${p.id ?? 'unknown'} doesn't match the staff list`);
     checks.push('Xbox ID matches');
     let tags: string[] | null;
@@ -454,7 +454,7 @@ class Helper {
     this.codex.set(accountId, entry);
     entry.starting = (async () => {
       const a = eng.getAccount(accountId);
-      if (!a) throw new Error('That AI account is no longer in Server Forge.');
+      if (!a) throw new Error('That AI account is no longer in HAMR.');
       const s = new eng.AppServer(a);
       s.onRequest = async (method) => {
         this.log({ kind: 'alert', text: `The AI asked for "${method}" and was refused.` });
@@ -671,7 +671,7 @@ class Helper {
     if (typeof m.text !== 'string' || typeof m.name !== 'string') return null;
     if (m.from === 'game') return m.muted ? null : { who: m.name, discord: false, discordId: null };
     if (m.from === 'panel' && m.via === 'Discord') {
-      // Anyone with a Server Forge key could post "via Discord"; only the relay bot's own key counts.
+      // Anyone with a HAMR key could post "via Discord"; only the relay bot's own key counts.
       if (!this.cfg.discord.keyId || m.byKey !== this.cfg.discord.keyId) return null;
       return { who: m.name.replace(/[\r\n]+/g, ' ').slice(0, 32), discord: true, discordId: /^\d{5,25}$/.test(String(m.userId ?? '')) ? String(m.userId) : null };
     }
@@ -875,7 +875,7 @@ class Helper {
       const r = await this.sfApi('GET', '/chat?limit=60');
       const msgs = (r?.messages ?? []).filter((m: any) => m.from === 'game' || (m.from === 'panel' && m.via === 'Discord'));
       if (!r?.running) this.setStatus('waiting', 'The server is not running.');
-      else if (!r?.relay?.on) this.setStatus('waiting', "The server's chat relay is off (Server Forge can't read chat).");
+      else if (!r?.relay?.on) this.setStatus('waiting', "The server's chat relay is off (HAMR can't read chat).");
       else if (!this.engines().length) this.setStatus('waiting', 'Pick an AI account for the helper.');
       else this.setStatus('watching', `Watching chat on ${this.serverName}.`);
       if (!this.lastChatT) this.lastChatT = Math.max(Date.now() - 5000, ...msgs.map((m: any) => m.t));
@@ -902,7 +902,7 @@ class Helper {
       if (this.pollTimer) clearTimeout(this.pollTimer);
       this.pollTimer = null;
       this.stopCodex();
-      this.setStatus('off', helperAllowed() ? 'Switched off.' : 'AI features are off in Server Forge.');
+      this.setStatus('off', helperAllowed() ? 'Switched off.' : 'AI features are off in HAMR.');
     }
   }
 

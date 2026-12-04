@@ -67,7 +67,8 @@ import {
   sendBack,
   deleteMasterBackup,
 } from './master-backups.ts';
-import { listNodes, addNode, removeNode, renameNode, getNode, nodeJson, nodeRequest, remoteServers, remoteId, parseRemoteId, isRemoteId, startNodes } from './nodes.ts';
+import { listNodes, addNode, removeNode, renameNode, getNode, nodeJson, nodeRequest, remoteServers, remoteId, parseRemoteId, isRemoteId, startNodes, legacyNodes, renewNodeLink } from './nodes.ts';
+import { LEGACY_UNTIL, legacyAccepted, legacyExpired } from './legacy.ts';
 import { checkUpdates, updateInfo, updateGame, startUpdateChecks, updatesSupported, updateKey } from './game-updates.ts';
 import { checkAppUpdate, appUpdateInfo, startAppUpdateChecks } from './app-updates.ts';
 import { lookupPublicIp } from './public-ip.ts';
@@ -275,7 +276,7 @@ route('GET', '/api/version', async (ctx) => {
 });
 
 // The version this data folder ran last: when it changed, this start is the first one after an update (the page shows
-// "Server Forge was updated to X" once).
+// "HAMR was updated to X" once).
 const updatedFrom: { from: string | null; at: number } | null = (() => {
   const seen = readJson<{ version?: string; updatedFrom?: { from: string | null; at: number } } | null>('version.json', null);
   if (seen?.version && seen.version !== PANEL_VERSION) {
@@ -296,14 +297,14 @@ const updatedFrom: { from: string | null; at: number } | null = (() => {
 
 /**
  * What this panel is, for its name:
- * - manages nodes, nothing of its own (no game servers, no Tavern Vault connected here): "Server Forge Master"
- * - manages nodes and has its own servers or storage too: "Super Server Forge"
- * - is a node of another panel (its node link has been used): "Server Forge Node", or "Super Server Forge Node" with Tavern Vault here
- * - otherwise: "Server Forge"
+ * - manages nodes, nothing of its own (no game servers, no Tavern Vault connected here): "HAMR Master"
+ * - manages nodes and has its own servers or storage too: "Super HAMR"
+ * - is a node of another panel (its node link has been used): "HAMR Node", or "Super HAMR Node" with Tavern Vault here
+ * - otherwise: "HAMR"
  * Managing nodes wins if a panel is both. Whether Tavern Vault is connected here is checked at most once a minute.
  */
 type PanelRole = 'host' | 'master' | 'super' | 'node' | 'supernode';
-const PANEL_NAMES: Record<PanelRole, string> = { host: 'Server Forge', master: 'Server Forge Master', super: 'Super Server Forge', node: 'Server Forge Node', supernode: 'Super Server Forge Node' };
+const PANEL_NAMES: Record<PanelRole, string> = { host: 'HAMR', master: 'HAMR Master', super: 'Super HAMR', node: 'HAMR Node', supernode: 'Super HAMR Node' };
 let ownVault = { at: 0, ok: false };
 async function panelIdentity(): Promise<{ role: PanelRole; name: string }> {
   if (Date.now() - ownVault.at > 60_000) ownVault = { at: Date.now(), ok: (await vaultState().catch(() => ({ state: 'down' }))).state === 'ok' };
@@ -320,6 +321,7 @@ route('GET', '/api/me', async ({ user, principal, remote }) => ({
     ? {
         version: PANEL_VERSION,
         updatedFrom,
+        legacyUntil: LEGACY_UNTIL,
         platform: process.platform,
         serverRoot: exampleFolder(...(isDev ? ['Dev'] : [])),
       }
@@ -646,8 +648,8 @@ route('GET', '/api/moves/:id', async (ctx) => {
   const p = need(ctx);
   const move = getMove(ctx.params[0]);
   // Only whoever started the move (and the owner) may follow it: it names the server and its folders.
-  if (move && !p.owner && moveOwners.get(move.id) !== p.id) throw new HttpError(404, 'That move is no longer known (Server Forge restarted).');
-  if (!move) throw new HttpError(404, 'That move is no longer known (Server Forge restarted).');
+  if (move && !p.owner && moveOwners.get(move.id) !== p.id) throw new HttpError(404, 'That move is no longer known (HAMR restarted).');
+  if (!move) throw new HttpError(404, 'That move is no longer known (HAMR restarted).');
   return move;
 });
 
@@ -690,7 +692,7 @@ for (const action of ['start', 'stop', 'restart', 'kill'] as const) {
   route('POST', `/api/servers/:id/${action}`, async (ctx) => {
     const p = needServer(ctx, `control.${action}`, ctx.params[0]);
     const inst = getInstance(ctx.params[0]);
-    // Refuse right away (with the reason) if another Server Forge on this system is running this server folder.
+    // Refuse right away (with the reason) if another HAMR on this system is running this server folder.
     if (action === 'start' || action === 'restart') inst.assertNotOwnedElsewhere();
     if ((action === 'start' || action === 'restart') && inst.record.archivedAt) throw new HttpError(409, 'This server is archived. Unarchive it first.');
     // Stop/restart can count down first: {"countdownMinutes": 5, "message"?: "... {time} ..."}. Start/restart take
@@ -791,7 +793,84 @@ route('POST', '/api/node-code', async (ctx) => {
   const address = status.addresses.find((a) => a.includes('192.168.')) ?? status.addresses[0] ?? `https://${os.hostname()}:${config.remote.port}`;
   const hostPort = address.replace(/^https:\/\//, '');
   audit(p, 'made a node code for this system');
-  return { code: `thnode://${hostPort}/${key}?fp=${fingerprint.replace(/:/g, '')}&name=${encodeURIComponent(os.hostname())}` };
+  return { code: `hamrnode://${hostPort}/${key}?fp=${fingerprint.replace(/:/g, '')}&name=${encodeURIComponent(os.hostname())}` };
+});
+
+// On a node, called by its main panel over the node link: swaps a node link key made before HAMR (th_) for a HAMR one.
+// The old key keeps working until the main panel first uses the new one (auth.replaceApiKey).
+route('POST', '/api/node-link/renew', async (ctx) => {
+  const p = need(ctx);
+  const own = p.kind === 'apikey' ? auth.listApiKeys().find((k) => k.id === p.id) : null;
+  if (!own || !/^Node link/.test(own.name)) throw new HttpError(403, 'Only a main panel can renew its own node link.');
+  const { key } = auth.replaceApiKey(own.id, true);
+  audit(p, 'renewed this node link with a HAMR key');
+  return { key };
+});
+
+// ---------- link codes from before HAMR (legacy.ts) ----------
+
+const LEGACY_SHARE_FILE = 'legacy-share-use.json';
+/** A player's Mod Manager from before HAMR read this server's mod list (so a thmods:// link is still in use). */
+function noteLegacyShare(serverId: string) {
+  const seen = readJson<Record<string, number>>(LEGACY_SHARE_FILE, {});
+  // At most once an hour per server is enough to know it's in use.
+  if (Date.now() - (seen[serverId] ?? 0) < 3600_000) return;
+  seen[serverId] = Date.now();
+  writeJson(LEGACY_SHARE_FILE, seen);
+}
+
+/** Everything on this system that still uses a code from before HAMR, for the reminder after each update. */
+function legacyCodes() {
+  const keys = auth.legacyApiKeys();
+  const seen = readJson<Record<string, number>>(LEGACY_SHARE_FILE, {});
+  const tokens = shareTokens();
+  const modLinks = Object.entries(seen)
+    // Used in the last 30 days, by a server that still shares its mods.
+    .filter(([id, at]) => Date.now() - at < 30 * 86400_000 && tokens[id] && listInstances().some((i) => i.id === id))
+    .map(([id, at]) => ({ serverId: id, name: getInstance(id).record.name, lastUsed: at }));
+  const items = {
+    // Systems already on HAMR renew their link by themselves within seconds (nodes.ts autoRenew): only listed if that failed.
+    nodes: legacyNodes().filter((n) => !n.renewsItself || n.renewError),
+    // This system's own node link, used by a main panel: that panel renews it.
+    nodeLinks: keys.filter((k) => k.nodeLink).map((k) => ({ id: k.id, name: k.name, lastUsed: k.lastUsed ?? null })),
+    apiKeys: keys.filter((k) => !k.nodeLink).map((k) => ({ id: k.id, name: k.name, prefix: k.prefix, lastUsed: k.lastUsed ?? null })),
+    modLinks,
+  };
+  return { until: LEGACY_UNTIL, stillAccepted: legacyAccepted(), count: items.nodes.length + items.nodeLinks.length + items.apiKeys.length + items.modLinks.length, ...items };
+}
+
+route('GET', '/api/legacy-codes', async (ctx) => {
+  needGlobal(ctx, 'panel.settings');
+  return legacyCodes();
+});
+
+// Renews node links made before HAMR: one linked system (id) or all of them.
+route('POST', '/api/legacy-codes/renew-nodes', async (ctx) => {
+  const p = needGlobal(ctx, 'panel.settings');
+  const { id } = await readBody(ctx.req);
+  const results: { id: string; name: string; ok: boolean; error?: string }[] = [];
+  for (const n of legacyNodes().filter((x) => !id || x.id === id)) {
+    try {
+      await renewNodeLink(n.id);
+      results.push({ id: n.id, name: n.name, ok: true });
+      audit(p, `renewed the node link to "${n.name}" with a HAMR key`);
+    } catch (err) {
+      results.push({ id: n.id, name: n.name, ok: false, error: (err as Error).message });
+    }
+  }
+  return { results, ...legacyCodes() };
+});
+
+// Replaces an API key made before HAMR with a new one (same name and permissions). The old key stops working now.
+route('POST', '/api/legacy-codes/replace-key', async (ctx) => {
+  const p = needGlobal(ctx, 'panel.settings');
+  const { id } = await readBody(ctx.req);
+  const old = auth.legacyApiKeys().find((k) => k.id === id);
+  if (!old) throw new HttpError(404, 'That key was already replaced or deleted.');
+  if (old.nodeLink) throw new HttpError(400, 'Node links are renewed from the main panel (Update links there).');
+  const r = auth.replaceApiKey(old.id, false, p);
+  audit(p, `replaced API key "${old.name}" with a HAMR key`);
+  return { key: r.key, apiKey: r.apiKey, ...legacyCodes() };
 });
 
 // ---------- storage (Tavern Vault, on this system and on nodes) ----------
@@ -799,7 +878,7 @@ route('POST', '/api/node-code', async (ctx) => {
 // in Settings (on this panel to show it, on a node to share that node's storage). Reading needs storage.view, any change
 // storage.manage (checked here, by method). Nodes are reached through their node link.
 
-const STORAGE_OFF_HERE = 'Storage is turned off in Server Forge on this system. Turn it on in Settings → Storage (Tavern Vault).';
+const STORAGE_OFF_HERE = 'Storage is turned off in HAMR on this system. Turn it on in Settings → Storage (Tavern Vault).';
 
 function needStorageOn() {
   if (!config.storage.enabled) throw new HttpError(409, STORAGE_OFF_HERE);
@@ -821,7 +900,7 @@ function needStorage(ctx: Ctx, method?: string): Principal {
 function vaultVia(p: Principal, body: { via?: unknown }): string {
   // The key's own name is always kept, so a key can't make its changes look like someone else's.
   if (p.kind === 'apikey' && typeof body.via === 'string' && body.via) return `${body.via.slice(0, 60)} [key: ${p.name}]`.slice(0, 100);
-  return `Server Forge · ${p.name}`.slice(0, 80);
+  return `HAMR · ${p.name}`.slice(0, 80);
 }
 
 route('GET', '/api/vault', async (ctx) => {
@@ -854,7 +933,7 @@ route('GET', '/api/vault/ui/:file', async (ctx) => {
 
 // Nodes: the same, through the node link. A node older than 0.5.0 answers 404.
 const tooOld = (err: { status?: number }) => err.status === 404;
-const OLD_NODE = 'That system runs a Server Forge older than 0.5.0. Update Server Forge there to see its storage.';
+const OLD_NODE = 'That system runs a HAMR older than 0.5.0. Update HAMR there to see its storage.';
 
 async function nodeVault<T>(id: string, method: string, path: string, body?: unknown): Promise<T> {
   needStorageOn();
@@ -871,12 +950,12 @@ async function nodeVaultState(n: { id: string; name: string; online?: boolean; e
   if (n.online === false) return { state: 'unreachable', message: `${n.name} is offline${n.error ? ` (${n.error})` : ''}.` };
   try {
     const v = await nodeJson<Record<string, any>>(getNode(n.id), 'GET', '/api/vault');
-    if (v.state === 'disabled') return { state: 'disabled', message: `Storage is turned off in Server Forge on ${n.name}. Turn it on there in Settings → Storage (Tavern Vault).` };
+    if (v.state === 'disabled') return { state: 'disabled', message: `Storage is turned off in HAMR on ${n.name}. Turn it on there in Settings → Storage (Tavern Vault).` };
     if (v.state === 'missing') return { state: 'missing', message: `Tavern Vault isn't installed on ${n.name}. Install it there and turn on its Node mode.` };
     if (v.state === 'off') return { state: 'off', message: `Tavern Vault is installed on ${n.name}, but its Node mode is off (Tavern Vault → Settings → Node mode).` };
     return v;
   } catch (err) {
-    return tooOld(err as { status?: number }) ? { state: 'old', message: `${n.name} runs a Server Forge older than 0.5.0. Update Server Forge there.` } : { state: 'unreachable', message: (err as Error).message };
+    return tooOld(err as { status?: number }) ? { state: 'old', message: `${n.name} runs a HAMR older than 0.5.0. Update HAMR there.` } : { state: 'unreachable', message: (err as Error).message };
   }
 }
 
@@ -969,12 +1048,12 @@ function nodeForCreate(ctx: Ctx, id: string) {
   const p = needGlobal(ctx, 'servers.create');
   const node = getNode(id);
   const info = listNodes().find((n) => n.id === id);
-  if (info?.kind === 'vault') throw new HttpError(400, `${node.name} only has Tavern Vault; install Server Forge there to run game servers.`);
+  if (info?.kind === 'vault') throw new HttpError(400, `${node.name} only has Tavern Vault; install HAMR there to run game servers.`);
   if (!info?.online) throw new HttpError(409, `${node.name} is offline right now.`);
   return { p, node };
 }
 
-// The node's own list of games and versions (it may run a newer or older Server Forge than this panel).
+// The node's own list of games and versions (it may run a newer or older HAMR than this panel).
 route('GET', '/api/nodes/:id/games', async (ctx) => {
   const { node } = nodeForCreate(ctx, ctx.params[0]);
   return nodeJson(node, 'GET', '/api/games');
@@ -1148,7 +1227,7 @@ route('DELETE', '/api/servers/:id/worlds/:folder', async (ctx) => {
 
 function chatOf(id: string) {
   const inst = getInstance(id);
-  if (!inst.module.chat) throw new HttpError(404, `${inst.module.name} servers don't have chat in Server Forge yet.`);
+  if (!inst.module.chat) throw new HttpError(404, `${inst.module.name} servers don't have chat in HAMR yet.`);
   return { inst, chat: inst.module.chat };
 }
 
@@ -1306,7 +1385,7 @@ route('GET', '/api/servers/:id/addons', async (ctx) => {
       tab: 'Addons',
       noun: 'addon',
       plural: 'addons',
-      dropHelp: 'Drop a <b>.mcaddon</b> or <b>.mcpack</b> here, or choose a file. Server Forge installs its behavior and resource packs and adds them to the world.',
+      dropHelp: 'Drop a <b>.mcaddon</b> or <b>.mcpack</b> here, or choose a file. HAMR installs its behavior and resource packs and adds them to the world.',
     },
     curseforge: addons.curseforgeGame ? { available: !!curseforgeKey() } : null,
     links: typeof addons.links === 'function' ? addons.links(inst.record) : (addons.links ?? []),
@@ -1458,8 +1537,8 @@ route('PUT', '/api/servers/:id/addons/settings/:file', async (ctx) => {
   return { ...settings.read(inst.record, file) as object, files: settings.list(inst.record), running: inst.isRunning };
 });
 
-// ---------- mod sharing with players (Tavern Client Mod Manager) ----------
-// Each Valheim server can publish a read-only mod list behind a secret token. The Tavern Client Mod Manager reads it over the
+// ---------- mod sharing with players (HAMR Mods) ----------
+// Each Valheim server can publish a read-only mod list behind a secret token. The HAMR Mods reads it over the
 // remote-access HTTPS port and checks the certificate against the fingerprint in the link.
 
 const SHARE_FILE = 'mod-share.json';
@@ -1481,7 +1560,7 @@ async function shareInfo(serverId: string) {
   const token = shareToken(serverId);
   const fingerprint = await certFingerprint();
   const status = remoteStatus(config.remote);
-  const make = (hostPort: string) => `thmods://${hostPort}/${token}?fp=${fingerprint!.replace(/:/g, '')}`;
+  const make = (hostPort: string) => `hamrmods://${hostPort}/${token}?fp=${fingerprint!.replace(/:/g, '')}`;
   // Local addresses (skipping 169.254.x.x, which Windows makes up when a network has no router), plus the public one.
   const links = token && fingerprint ? status.addresses.map((a) => a.replace(/^https:\/\//, '')).filter((a) => !a.startsWith('169.254.')).map(make) : [];
   const ip = token && fingerprint && config.remote.enabled ? await lookupPublicIp() : null;
@@ -1516,6 +1595,8 @@ route('POST', '/api/servers/:id/share', async (ctx) => {
 // Public (token only): the mod list, and uploaded mod files that aren't on Thunderstore.
 route('GET', '/api/share/:token', async (ctx) => {
   const inst = serverForToken(ctx.params[0]);
+  // HAMR Mods says so with this header; anything else is a Mod Manager from before HAMR, using a thmods:// link.
+  if (!ctx.req.headers['x-hamr-mods']) noteLegacyShare(inst.id);
   return shareManifest(inst);
 });
 
@@ -1815,7 +1896,7 @@ function proxyOf(id: string) {
   return inst;
 }
 
-/** Server Forge's Minecraft Java servers that could go behind this proxy (this system's and the nodes'), with their address. */
+/** HAMR's Minecraft Java servers that could go behind this proxy (this system's and the nodes'), with their address. */
 function proxyCandidates(p: Principal, proxyId: string) {
   const local = listInstances()
     .filter((i) => i.id !== proxyId && i.record.game === 'java' && i.record.settings.flavor !== 'bungeecord' && can(p, 'view', i.id))
@@ -1841,7 +1922,7 @@ route('GET', '/api/servers/:id/network', async (ctx) => {
   return { ...current, candidates: proxyCandidates(p, inst.id), running: inst.isRunning };
 });
 
-// Body: {"serverId"?: "<a Server Forge server>", "name": "survival", "address"?: "host:port", "first"?: true, "prepare"?: true}.
+// Body: {"serverId"?: "<a HAMR server>", "name": "survival", "address"?: "host:port", "first"?: true, "prepare"?: true}.
 // With serverId the address is filled in; prepare also sets that (Paper/Spigot) server up for the proxy.
 route('POST', '/api/servers/:id/network', async (ctx) => {
   const p = needServer(ctx, 'properties.edit', ctx.params[0]);
@@ -2002,7 +2083,7 @@ route('POST', '/api/servers/:id/addons/hexium', async (ctx) => {
   return { ...result, running: inst.isRunning };
 });
 
-// Valheim: take over mods put on the server without Server Forge (r2modman, by hand), so they can be shared.
+// Valheim: take over mods put on the server without HAMR (r2modman, by hand), so they can be shared.
 route('POST', '/api/servers/:id/addons/adopt', async (ctx) => {
   const p = needServer(ctx, 'addons.manage', ctx.params[0]);
   const { inst } = addonsOf(ctx.params[0], true);
@@ -2597,7 +2678,7 @@ route('GET', '/api/servers/:id/players', async (ctx) => {
 });
 
 // Valheim has no console: admins, bans and the allow list are its list files (adminlist.txt etc.), one player ID per
-// line. Server Forge knows each player's ID from the log ("Steam_7656…", "Xbox_…"). Steam players are written in both
+// line. HAMR knows each player's ID from the log ("Steam_7656…", "Xbox_…"). Steam players are written in both
 // forms (with and without "Steam_"), which every Valheim version accepts.
 const VALHEIM_LIST_ACTIONS: Record<string, { list: string; add: boolean; done: string }> = {
   'admin-add': { list: 'admins', add: true, done: 'is now an admin' },
@@ -2659,7 +2740,7 @@ route('POST', '/api/servers/:id/players/:name/action', async (ctx) => {
   const listAction = inst.record.game === 'valheim' ? VALHEIM_LIST_ACTIONS[a] : undefined;
   if (listAction) {
     const id = knownPlayers(inst.id).find((x) => x.name.toLowerCase() === name.toLowerCase())?.id;
-    if (!id) throw new HttpError(400, `Server Forge hasn't seen ${name}'s player ID yet (it's picked up when they join). Add it in the Access tab instead.`);
+    if (!id) throw new HttpError(400, `HAMR hasn't seen ${name}'s player ID yet (it's picked up when they join). Add it in the Access tab instead.`);
     const forms = idForms(id);
     const current = inst.module.readAccessList!(inst.record, listAction.list);
     const lower = new Set(forms.map((f) => f.toLowerCase()));
@@ -3050,7 +3131,7 @@ route('POST', '/api/settings/remote/firewall', async (ctx) => {
 });
 
 // ---------- restart notices ----------
-// Before Server Forge restarts on purpose (e.g. installing an update) it tells connected clients, so they can show
+// Before HAMR restarts on purpose (e.g. installing an update) it tells connected clients, so they can show
 // "restarting" instead of treating the gap as an outage. When it's back, /api/health and the live stream say when it
 // went down and why.
 
@@ -3099,14 +3180,14 @@ route('POST', '/api/alerts/:id/dismiss', async (ctx) => {
   return {};
 });
 
-// New Server Forge versions (GitHub releases). ?check=1 looks right now instead of using the last 6-hourly check.
+// New HAMR versions (GitHub releases). ?check=1 looks right now instead of using the last 6-hourly check.
 route('GET', '/api/app-update', async (ctx) => {
   needGlobal(ctx, 'panel.settings');
   await checkAppUpdate(new URL(ctx.req.url ?? '', 'http://x').searchParams.get('check') === '1');
   return appUpdateInfo(PANEL_VERSION);
 });
 
-// What changed in a version, from the CHANGELOG.md that ships with Server Forge (the "updated to X" box after an update).
+// What changed in a version, from the CHANGELOG.md that ships with HAMR (the "updated to X" box after an update).
 route('GET', '/api/changelog', async (ctx) => {
   need(ctx);
   const version = new URL(ctx.req.url ?? '', 'http://x').searchParams.get('version') ?? PANEL_VERSION;
@@ -3115,8 +3196,9 @@ route('GET', '/api/changelog', async (ctx) => {
   try {
     text = readFileSync(path.join(rootDir, 'CHANGELOG.md'), 'utf-8');
   } catch {}
-  const heading = `## Server Forge ${version}`;
-  const at = text.indexOf(heading);
+  // Versions before the rename to HAMR (0.15.0) are headed "## Server Forge x.y.z" (and "## Tavern Host" before that).
+  const heading = [`## HAMR ${version}`, `## Server Forge ${version}`, `## Tavern Host ${version}`].find((h) => text.includes(h)) ?? '';
+  const at = heading ? text.indexOf(heading) : -1;
   if (at < 0) return { version, notes: null };
   const rest = text.slice(at + heading.length);
   const end = rest.search(/\n## /);
@@ -3163,7 +3245,7 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data: https://media.forgecdn.net https://mc-heads.net; style-src 'self'",
 };
 
-// ---------- AI: accounts, the SF Assistant and the player helper (src/ai/) ----------
+// ---------- AI: accounts, the HAMR Assistant and the player helper (src/ai/) ----------
 
 const aiManage = (p: Principal) => canGlobal(p, 'panel.settings');
 function needAiManage(ctx: Ctx) {
@@ -3173,7 +3255,7 @@ function needAiManage(ctx: Ctx) {
 function needAiUse(ctx: Ctx) {
   const p = need(ctx);
   if (!ai.getSettings().enabled) throw new HttpError(403, 'AI features are off. The owner can turn them on in Settings → AI.');
-  if (!ai.mayUse(p)) throw new HttpError(403, p.kind !== 'user' ? 'The SF Assistant is for signed-in people, not API keys.' : 'The SF Assistant is only for admins on this Server Forge.');
+  if (!ai.mayUse(p)) throw new HttpError(403, p.kind !== 'user' ? 'The HAMR Assistant is for signed-in people, not API keys.' : 'The HAMR Assistant is only for admins on this HAMR.');
   return p;
 }
 /** A server as a session's working folder: one this person can see (on this system or a node). */
@@ -3483,7 +3565,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse, remot
   // own at 127.0.0.1 ("DNS rebinding") and would then count as the same site as the panel; its requests still carry
   // its own domain in Host, so they stop here.
   if (!remote && !/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(String(req.headers.host ?? ''))) {
-    send(res, 421, { error: 'Open Server Forge at http://127.0.0.1 (or localhost).' });
+    send(res, 421, { error: 'Open HAMR at http://127.0.0.1 (or localhost).' });
     return;
   }
 
@@ -3501,9 +3583,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse, remot
       const key = apiKeyFrom(req);
       if (key) {
         // API keys (for bots) don't use cookies, so cross-site request forgery doesn't apply to them.
-        // sfai_ tokens: the SF Assistant's AI acting for a signed-in user (same permissions, expires).
+        // hamrai_ tokens (sfai_ before the rename): the HAMR Assistant's AI acting for a signed-in user (same permissions, expires).
         principal = auth.apiKeyPrincipal(key) ?? assistantTokenPrincipal(key);
-        if (!principal) throw new HttpError(401, 'Invalid API key.');
+        if (!principal) throw new HttpError(401, /^(th|gsp)_/.test(key) && !legacyAccepted() ? legacyExpired('API keys') : 'Invalid API key.');
       } else {
         // Browser changes need our custom header: browsers won't send it cross-site, which blocks CSRF.
         if (req.method !== 'GET' && req.headers['x-panel'] !== '1') throw new HttpError(403, 'Missing X-Panel header.');
@@ -3616,7 +3698,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse, remot
 }
 
 await loadInstances();
-// Valheim servers made before profiles existed (e.g. right after updating Server Forge) get their "Main" profile now.
+// Valheim servers made before profiles existed (e.g. right after updating HAMR) get their "Main" profile now.
 for (const inst of listInstances()) {
   if (inst.record.game !== 'valheim') continue;
   try {
@@ -3626,7 +3708,7 @@ for (const inst of listInstances()) {
 // 0.5.0: node links made before storage existed get "See / Manage storage", so the master panel can reach Tavern Vault.
 {
   const upgraded = auth.upgradeNodeLinkKeys();
-  if (upgraded) logActivity({ at: Date.now(), who: 'Server Forge', kind: 'user', id: 'system', what: `gave ${upgraded} node link key(s) the new storage permissions (Tavern Vault on this system)` });
+  if (upgraded) logActivity({ at: Date.now(), who: 'HAMR', kind: 'user', id: 'system', what: `gave ${upgraded} node link key(s) the new storage permissions (Tavern Vault on this system)` });
 }
 startHealthChecks();
 startWorldChecks();
@@ -3651,7 +3733,7 @@ async function autoUpdateAddons() {
         try {
           await addons.update!(inst.record, id);
           inst.log(`Addon updated from CurseForge: ${pack.name} → ${labels[id]}${inst.isRunning ? ' (loaded at the next restart)' : ''}.`);
-          logActivity({ at: Date.now(), who: 'Server Forge', kind: 'system', id: inst.id, what: `updated addon "${pack.name}" to ${labels[id]} on "${inst.record.name}" (automatic)` });
+          logActivity({ at: Date.now(), who: 'HAMR', kind: 'system', id: inst.id, what: `updated addon "${pack.name}" to ${labels[id]} on "${inst.record.name}" (automatic)` });
         } catch (err) {
           inst.log(`Couldn't update addon ${pack.name}: ${(err as Error).message}`);
         }

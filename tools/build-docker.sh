@@ -64,7 +64,7 @@ printf 'Exporting %s\n' "$IMAGE"
 docker save -o "$WORK/bundle/image.tar" "$IMAGE"
 (cd "$WORK/bundle" && sha256sum image.tar > SHA256SUMS)
 mkdir -p "$SRC/release"
-OUTPUT="$SRC/release/Server-Forge-Docker-$VERSION-linux-amd64.tar.gz"
+OUTPUT="$SRC/release/HAMR-Docker-$VERSION-linux-amd64.tar.gz"
 tar -czf "$OUTPUT" -C "$WORK/bundle" .
 test "$(stat -c %s "$OUTPUT")" -lt 2147483648 || { echo 'Docker download exceeds GitHub asset limit' >&2; exit 1; }
 # Validate both outer archive integrity and the saved-image manifest without loading a duplicate image.

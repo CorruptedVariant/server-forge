@@ -1,6 +1,6 @@
-// SF Mod Manager: the players' app. Keeps a player's Valheim mods matched to a Server Forge server's mods
+// HAMR Mods: the players' app. Keeps a player's Valheim mods matched to a HAMR server's mods
 // (from a thmods:// link), installs BepInEx, and has a Play button that syncs first and then starts Valheim.
-// Uses the same install code as Server Forge (compiled to dist/), so both sides lay out mods identically.
+// Uses the same install code as HAMR (compiled to dist/), so both sides lay out mods identically.
 import { app, BrowserWindow, dialog, ipcMain, shell, Menu, nativeImage, safeStorage } from 'electron';
 import { createDownloadMonitor } from './download-monitor.js';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, createWriteStream, mkdtempSync, cpSync, statSync } from 'node:fs';
@@ -16,7 +16,7 @@ const lib = (p) => import(pathToFileURL(path.join(root, 'dist', p)).href);
 const LINUX = process.platform === 'linux';
 const host = await lib('platform/host.js');
 const linuxApp = LINUX ? await lib('platform/linux-app.js') : null;
-const LINUX_INFO = { slug: 'sf-mod-manager', name: 'SF Mod Manager', comment: "Keeps your mods matched to your game servers", icon: path.join(here, 'icon.png') };
+const LINUX_INFO = { slug: 'sf-mod-manager', name: 'HAMR Mods', comment: "Keeps your mods matched to your game servers", icon: path.join(here, 'icon.png') };
 const sync = await lib('modsync/sync.js');
 const mc = await lib('modsync/minecraft.js');
 const pal = await lib('modsync/palworld.js');
@@ -32,8 +32,10 @@ const DEV = !app.isPackaged;
 app.setAppUserModelId(DEV ? 'TavernClientModManager.Dev' : 'TavernClientModManager');
 // Pin the pre-rebrand profile before changing the display name, including installed copies.
 // The explicit override is used for isolated smoke tests; never touch real settings in those runs.
-app.setPath('userData', process.env.MOD_FORGE_DATA_DIR || path.join(app.getPath('appData'), DEV ? 'Tavern Client Mod Manager (dev)' : 'Tavern Client Mod Manager'));
-app.setName('SF Mod Manager');
+// HAMR Mods' own folder once 0.16.0 has moved the settings there; until then the pre-rename one.
+const hamrModsDir = path.join(app.getPath('appData'), DEV ? 'HAMR Mods (dev)' : 'HAMR Mods');
+app.setPath('userData', process.env.MOD_FORGE_DATA_DIR || (existsSync(path.join(hamrModsDir, 'settings.json')) ? hamrModsDir : path.join(app.getPath('appData'), DEV ? 'Tavern Client Mod Manager (dev)' : 'Tavern Client Mod Manager')));
+app.setName('HAMR Mods');
 app.commandLine.appendSwitch('force-color-profile', 'srgb');
 // Linux, started from the AppImage: put the app in the home folder and the menu, then carry on from that copy.
 if (LINUX && app.isPackaged && linuxApp.runningFromAppImage()) {
@@ -49,7 +51,13 @@ if (!app.requestSingleInstanceLock()) app.quit();
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 function loadSettings() {
   try {
-    return { autoSync: true, links: [], gameDir: null, ...JSON.parse(readFileSync(settingsFile(), 'utf-8')) };
+    const s = { autoSync: true, links: [], gameDir: null, ...JSON.parse(readFileSync(settingsFile(), 'utf-8')) };
+    // Links saved before the rename to HAMR (thmods://) become hamrmods:// once, so they keep working after the cutoff.
+    if (s.links.some((l) => /^thmods:\/\//.test(l.raw ?? ''))) {
+      s.links = s.links.map((l) => ({ ...l, raw: sync.upgradeLink(l.raw) }));
+      saveSettings(s);
+    }
+    return s;
   } catch {
     return { autoSync: true, links: [], gameDir: null };
   }
@@ -245,7 +253,7 @@ function createWindow() {
     height: 760,
     minWidth: 720,
     minHeight: 520,
-    title: `SF Mod Manager${DEV ? ' (DEV)' : ''}`,
+    title: `HAMR Mods${DEV ? ' (DEV)' : ''}`,
     icon: path.join(here, 'icon.png'),
     backgroundColor: '#0d1219',
     autoHideMenuBar: true,
@@ -396,7 +404,7 @@ async function prepareAll(game = 'valheim') {
       const link = sync.parseLink(entry.raw);
       log(`Checking ${entry.server ?? link.host}…`);
       const any = await sync.fetchAnyManifest(link);
-      if (any.mode !== 'sync') continue; // a Server Forge from before 0.9.2 shares no Palworld mods
+      if (any.mode !== 'sync') continue; // a HAMR from before 0.9.2 shares no Palworld mods
       pending.push(await pal.preparePal(pdir, pal.checkPalManifest(any), link, work, log));
     }
   }
@@ -645,7 +653,7 @@ handle('browse-hexium', async () => openBrowser(vm.HEXIUM, 'Hexium'));
 let pickedInstaller = null;
 handle('pick-update', async () => {
   if (!app.isPackaged) throw new Error('Updating from a file only works in the installed app (this copy runs from the source files).');
-  const r = await dialog.showOpenDialog(win, { title: 'Choose a SF Mod Manager installer', filters: [{ name: 'Installer', extensions: LINUX ? ['AppImage', 'deb', 'rpm'] : ['exe'] }], properties: ['openFile'] });
+  const r = await dialog.showOpenDialog(win, { title: 'Choose a HAMR Mods installer', filters: [{ name: 'Installer', extensions: LINUX ? ['AppImage', 'deb', 'rpm'] : ['exe'] }], properties: ['openFile'] });
   if (r.canceled || !r.filePaths[0]) return null;
   const file = r.filePaths[0];
   let info = {};
@@ -658,7 +666,7 @@ handle('pick-update', async () => {
     info = JSON.parse(out.trim() || '{}');
   } catch {}
   const version = String(info.version ?? /(\d+\.\d+\.\d+)/.exec(path.basename(file))?.[1] ?? '').replace(/\.0$/, '');
-  if (!/SF[ -]Mod[ -]Manager|Tavern[ -]Client[ -]Mod[ -]Manager/i.test(`${info.product ?? ''} ${path.basename(file)}`)) throw new Error("That isn't a SF Mod Manager installer.");
+  if (!/HAMR[ -]Mods|SF[ -]Mod[ -]Manager|Tavern[ -]Client[ -]Mod[ -]Manager/i.test(`${info.product ?? ''} ${path.basename(file)}`)) throw new Error("That isn't a HAMR Mods installer.");
   pickedInstaller = { file, version };
   return { name: path.basename(file), version, current: app.getVersion() };
 });
@@ -668,7 +676,7 @@ handle('run-update', async () => {
   pickedInstaller = null;
   if (!picked || !existsSync(picked.file)) throw new Error('Choose the installer again.');
   if (valheimRunning()) throw new Error('Close Valheim first.');
-  runUpdateWithWindow(picked.file, { product: 'SF Mod Manager', version: picked.version, note: 'Your mods and settings are kept.' });
+  runUpdateWithWindow(picked.file, { product: 'HAMR Mods', version: picked.version, note: 'Your mods and settings are kept.' });
   setTimeout(() => app.quit(), 800);
 });
 
@@ -678,28 +686,56 @@ handle('run-update', async () => {
 
 const RELEASES = 'CorruptedVariant/sf-mod-manager-releases';
 const LINUX_KIND = LINUX && app.isPackaged ? linuxApp.installKind(process.execPath) : 'appimage';
-const LINUX_ASSET = { appimage: /^SF-Mod-Manager-(\d+\.\d+\.\d+)-x86_64\.AppImage$/, deb: /^SF-Mod-Manager-(\d+\.\d+\.\d+)-amd64\.deb$/, rpm: /^SF-Mod-Manager-(\d+\.\d+\.\d+)-x86_64\.rpm$/ };
-const INSTALLER_ASSET = LINUX ? (LINUX_ASSET[LINUX_KIND] ?? LINUX_ASSET.appimage) : /^(?:SF-Mod-Manager|Tavern-Client-Mod-Manager)-Setup-(\d+\.\d+\.\d+)\.exe$/;
+const LINUX_ASSET = { appimage: /^(?:HAMR-Mods|SF-Mod-Manager)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)-x86_64\.AppImage$/, deb: /^(?:HAMR-Mods|SF-Mod-Manager)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)-amd64\.deb$/, rpm: /^(?:HAMR-Mods|SF-Mod-Manager)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)-x86_64\.rpm$/ };
+const INSTALLER_ASSET = LINUX ? (LINUX_ASSET[LINUX_KIND] ?? LINUX_ASSET.appimage) : /^(?:HAMR-Mods|SF-Mod-Manager|Tavern-Client-Mod-Manager)-Setup-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\.exe$/;
 let latestRelease = { at: 0, info: null, error: null };
 
+// Channel: Beta until 1.0.0. Every published release counts, GitHub pre-releases included, and the newest version wins.
+/** True when version a is newer than b: "0.16.0-beta.2" > "0.16.0-beta.1" > "0.15.0", and "0.16.0" > "0.16.0-beta.2". */
 function isNewer(a, b) {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
-    if (d) return d > 0;
+  const parse = (v) => {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?/.exec(String(v).trim());
+    return m ? { core: [+m[1], +m[2], +m[3]], pre: m[4] ? m[4].split('.') : null } : { core: [0, 0, 0], pre: null };
+  };
+  const x = parse(a);
+  const y = parse(b);
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] > y.core[i];
+  if (!x.pre || !y.pre) return !x.pre && !!y.pre; // a full version is newer than its own betas
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i];
+    const q = y.pre[i];
+    if (p === undefined || q === undefined) return q === undefined && p !== undefined;
+    if (p === q) continue;
+    const pn = /^\d+$/.test(p);
+    const qn = /^\d+$/.test(q);
+    if (pn && qn) return +p > +q;
+    if (pn !== qn) return !pn;
+    return p > q;
   }
   return false;
 }
 
-async function fetchRelease() {
-  const res = await fetch(`https://api.github.com/repos/${RELEASES}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': app.getName() }, signal: AbortSignal.timeout(15_000) });
+/** The newest published release (pre-releases included, drafts skipped) that has an installer matching assetRe. */
+async function newestRelease(repo, assetRe, timeout) {
+  const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=30`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': app.getName() }, ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}) });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-  const r = await res.json();
-  const asset = (r.assets ?? []).find((a) => INSTALLER_ASSET.test(a.name));
-  if (!asset) throw new Error("The latest release doesn't have an installer.");
-  return { version: INSTALLER_ASSET.exec(asset.name)[1], notes: String(r.body ?? '').slice(0, 4000), url: r.html_url, asset };
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}. Try again later.`);
+  let best = null;
+  for (const release of await res.json()) {
+    if (release.draft) continue;
+    const asset = (release.assets ?? []).find((a) => assetRe.test(a.name));
+    if (!asset) continue;
+    const version = assetRe.exec(asset.name)[1];
+    if (!best || isNewer(version, best.version)) best = { release, asset, version };
+  }
+  return best;
+}
+
+async function fetchRelease() {
+  const found = await newestRelease(RELEASES, INSTALLER_ASSET, 15_000);
+  if (!found) return null;
+  const { release: r, asset, version } = found;
+  return { version, notes: String(r.body ?? '').slice(0, 4000), url: r.html_url, asset };
 }
 
 handle('app-update', async (force) => {
@@ -750,7 +786,7 @@ handle('install-app-update', async () => {
       rmSync(dir, { recursive: true, force: true });
       throw new Error("The downloaded installer doesn't match the release's checksum, so it wasn't run.");
     }
-    runUpdateWithWindow(file, { product: 'SF Mod Manager', version: info.version, note: 'Your mods and settings are kept.', cleanup: dir });
+    runUpdateWithWindow(file, { product: 'HAMR Mods', version: info.version, note: 'Your mods and settings are kept.', cleanup: dir });
     setTimeout(() => app.quit(), 800);
     return { version: info.version };
   } finally {
@@ -761,7 +797,7 @@ handle('install-app-update', async () => {
 /**
  * Runs an installer silently behind a small "Updating…" window: it waits for this app to close, runs the installer
  * (/S --force-run starts the new version when it's done), and shows each step (closing → installing → done, or the
- * error). Same helper as Server Forge's (desktop/main.js).
+ * error). Same helper as HAMR's (desktop/main.js).
  */
 function runUpdateWithWindow(installer, { product, version, note = '', cleanup = null }) {
   if (LINUX) return linuxApp.applyUpdate(installer, process.pid, path.join(app.getPath('home'), '.local', 'share', LINUX_INFO.slug, 'run.sh'));
@@ -791,7 +827,8 @@ function runUpdateWithWindow(installer, { product, version, note = '', cleanup =
     '    $alive = Get-Process -Id ([int]$env:TH_WAIT_PID) -ErrorAction SilentlyContinue',
     '    if (-not $alive -or ((Get-Date) - $script:started).TotalSeconds -gt 20) {',
     '      $label.Text = "Installing " + $env:TH_PRODUCT + " " + $env:TH_VERSION + "..." + $nl + "This takes a minute and it starts again by itself. " + $env:TH_NOTE',
-    "      $script:proc = Start-Process -FilePath $env:TH_INSTALLER -ArgumentList '/S','--force-run' -PassThru",
+    "      $installArgs = @('/S', '--force-run'); if ($env:TH_INSTALL_DIR) { $installArgs += ('/D=' + $env:TH_INSTALL_DIR) }",
+    "      $script:proc = Start-Process -FilePath $env:TH_INSTALLER -ArgumentList $installArgs -PassThru",
     '      $null = $script:proc.Handle',
     "      $script:state = 'installing'",
     '    }',
@@ -821,7 +858,7 @@ function runUpdateWithWindow(installer, { product, version, note = '', cleanup =
     stdio: 'ignore',
     windowsHide: true,
     windowsVerbatimArguments: true,
-    env: { ...process.env, TH_INSTALLER: installer, TH_PRODUCT: product, TH_VERSION: version || 'the new version', TH_NOTE: note, TH_WAIT_PID: String(process.pid), TH_CLEANUP: cleanup ?? '' },
+    env: { ...process.env, TH_INSTALLER: installer, TH_PRODUCT: product, TH_VERSION: version || 'the new version', TH_NOTE: note, TH_WAIT_PID: String(process.pid), TH_CLEANUP: cleanup ?? '', TH_INSTALL_DIR: path.dirname(process.execPath) },
   }).unref();
 }
 // A pasted Hexium mod page (latest version, or the one in the address).
@@ -1013,12 +1050,12 @@ let browserGame = 'valheim';
 function openBrowser(url, site, game = 'valheim') {
   browserGame = game;
   if (browser && !browser.isDestroyed()) {
-    browser.setTitle(`${site} – SF Mod Manager`);
+    browser.setTitle(`${site} – HAMR Mods`);
     browser.loadURL(url);
     browser.focus();
     return;
   }
-  browser = new BrowserWindow({ width: 1150, height: 820, title: `${site} – SF Mod Manager`, icon: path.join(here, 'icon.png'), webPreferences: { partition: 'persist:mods', sandbox: true, contextIsolation: true } });
+  browser = new BrowserWindow({ width: 1150, height: 820, title: `${site} – HAMR Mods`, icon: path.join(here, 'icon.png'), webPreferences: { partition: 'persist:mods', sandbox: true, contextIsolation: true } });
   // Nexus "Mod Manager Download" (nxm://) and Hexium "Install with Gale" (gale://) links.
   const catchNxm = (e, next) => {
     if (/^nxm:\/\//i.test(next)) {

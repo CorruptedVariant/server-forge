@@ -4,7 +4,7 @@
 //   -servername <name>                 which settings/save set to use (Zomboid\Server\<name>.ini)
 //   -adminpassword <password>          the first start would otherwise ask for one on the console and wait forever
 // It reads typed commands, so it runs under the runner: Console tab, kick/ban, countdown messages ("servermsg"), and Stop
-// types "quit" (the server saves first). Server Forge sets a few keys in <name>.ini before every start and keeps the
+// types "quit" (the server saves first). HAMR sets a few keys in <name>.ini before every start and keeps the
 // rest; Steam Workshop mods are listed there too (WorkshopItems / Mods), and the server downloads them itself.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { bin, isLinux } from '../platform/host.ts';
@@ -197,7 +197,7 @@ const zomboidAddons: AddonSupport = {
     const have = new Set([...mods, ...item.modIds]);
     const missing = item.requires.filter((r) => !have.has(r));
     if (missing.length) warnings.push(`It needs ${missing.join(', ')}. Add ${missing.length === 1 ? 'that mod' : 'those mods'} too.`);
-    if (item.maps.length) warnings.push(`It includes a map (${item.maps.join(', ')}). Server Forge doesn't set maps: add it to the Map= line in the server's .ini file.`);
+    if (item.maps.length) warnings.push(`It includes a map (${item.maps.join(', ')}). HAMR doesn't set maps: add it to the Map= line in the server's .ini file.`);
     return { installed: [{ name, action: 'installed' }], warnings };
   },
   remove(record, id) {
@@ -243,7 +243,7 @@ export const zomboid: GameModule = {
 
   defaults: () => ({
     serverName: 'My Zomboid Server',
-    description: 'Hosted with Server Forge',
+    description: 'Hosted with HAMR',
     port: 16261,
     password: '',
     adminPassword: newPassword(),

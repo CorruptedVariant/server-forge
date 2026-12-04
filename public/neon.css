@@ -5,8 +5,8 @@
    The always-running animations step ~30 times a second rather than every frame, so a high-refresh screen doesn't
    redraw the glass panels at 144-240 Hz just for a slow glow. */
 .neon {
-  --bg: #07070b; --panel: #101119cf; --panel-2: #1a1b26d9;
-  --border: #ffffff1c; --line: #ffffff14; --text: #ecebf2; --muted: #a3a2b4;
+  --bg: #07070b; --panel: #101119c4; --panel-2: #1a1b26b8;
+  --border: #ffffff1c; --line: #ffffff16; --text: #ecebf2; --muted: #9a99a8;
   --glass: blur(24px) saturate(1.3);
   --display: "Segoe UI", system-ui, sans-serif;
   --well: #00000038;            /* sunken areas: inputs, graphs, console */
@@ -20,7 +20,7 @@
 #neonBackdrop { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; background: #06060a; }
 #neonBackdrop::before, #neonBackdrop::after { content: ''; position: absolute; width: 60vw; height: 60vw; border-radius: 50%; filter: blur(90px); }
 #neonBackdrop::before { background: var(--accent); opacity: .2; left: -12vw; top: -22vw; animation: th-drift-a 16s steps(480) infinite alternate; }
-#neonBackdrop::after { background: #7a5cff; opacity: .18; right: -14vw; bottom: -26vw; animation: th-drift-b 19s steps(570) infinite alternate; }
+#neonBackdrop::after { background: var(--glow2); opacity: .18; right: -14vw; bottom: -26vw; animation: th-drift-b 19s steps(570) infinite alternate; }
 @keyframes th-drift-a { to { transform: translate(18vw, 22vh) scale(1.15); } }
 @keyframes th-drift-b { to { transform: translate(-16vw, -18vh) scale(.9); } }
 .neon-stars { position: absolute; inset: 0; animation: th-twinkle 3s steps(90) infinite alternate;
@@ -67,11 +67,8 @@
 .neon button:hover:not(:disabled) { filter: none; background: #ffffff10; border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 15%, transparent); }
 .neon button:active:not(:disabled) { transform: scale(.96); }
 .neon button.ghost { background: transparent; }
-.neon button.primary { border-color: transparent; color: #fff;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 80%, #fff 20%), var(--accent-strong-border) 45%, var(--accent-strong));
-  box-shadow: inset 0 1px #ffffff38, 0 6px 20px color-mix(in srgb, var(--accent) 22%, transparent); }
-.neon button.primary:hover:not(:disabled) { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, #fff 30%), var(--accent) 45%, var(--accent-strong-border));
-  box-shadow: inset 0 1px #ffffff48, 0 8px 26px color-mix(in srgb, var(--accent) 32%, transparent); }
+.neon button.primary { border-color: transparent; color: var(--onAccent); background: linear-gradient(135deg, var(--g1), var(--g2) 50%, var(--g3)); box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 25%, transparent); }
+.neon button.primary:hover:not(:disabled) { background: linear-gradient(135deg, var(--g1), color-mix(in srgb, var(--g2) 85%, #fff) 50%, color-mix(in srgb, var(--g3) 85%, #fff)); }
 /* Start / Stop / Restart keep their meaning colours, as tinted glass with a matching glow. */
 .neon button.green, .neon button.red, .neon button.blue { --b: var(--green); color: #a7f3c0; border-color: color-mix(in srgb, var(--b) 50%, transparent);
   background: linear-gradient(180deg, color-mix(in srgb, var(--b) 28%, transparent), color-mix(in srgb, var(--b) 14%, transparent));
@@ -253,13 +250,13 @@
 .neon .ai-chat-head, .neon .ai-input { border-color: var(--line); }
 .neon .ai-session { border-radius: 12px; border-color: var(--line); background: #ffffff06; transition: border-color .2s, background .2s, box-shadow .2s; }
 .neon .ai-session:hover { background: #ffffff0c; }
-.neon .ai-session.active { border-color: hsl(var(--hue) 84% 58% / .7); background: hsl(var(--hue) 84% 58% / .10); box-shadow: 0 0 18px -6px hsl(var(--hue) 84% 58% / .7); }
+.neon .ai-session.active { border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: 0 0 18px -6px color-mix(in srgb, var(--accent) 70%, transparent); }
 .neon .ai-bubble { border-radius: 14px; border-color: var(--line); background: #ffffff0a; }
-.neon .ai-msg.user .ai-bubble { background: linear-gradient(135deg, hsl(var(--hue) 85% 45%), hsl(calc(var(--hue) + 30) 85% 45%)); border-color: transparent; box-shadow: 0 6px 22px -10px hsl(var(--hue) 84% 58% / .9); }
+.neon .ai-msg.user .ai-bubble { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 17%, #1a1b26), color-mix(in srgb, var(--g3) 11%, #1a1b26)); border-color: transparent; box-shadow: 0 6px 22px -10px color-mix(in srgb, var(--accent) 90%, transparent); }
 .neon .ai-code, .neon .hlp-test-out, .neon #aiMcpExample { background: var(--well); border-color: var(--line); }
 .neon .ai-account { border-radius: 12px; border-color: var(--line); background: #ffffff06; }
 .neon .ai-limit i { background: var(--well); }
-.neon .ai-limit s { background: linear-gradient(90deg, hsl(var(--hue) 84% 58%), hsl(calc(var(--hue) + 40) 84% 62%)); box-shadow: 0 0 8px hsl(var(--hue) 84% 58% / .6); }
+.neon .ai-limit s { background: linear-gradient(90deg, var(--g3), var(--accent), var(--accent2)); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent); }
 .neon .ai-limit.over s { background: var(--red); box-shadow: 0 0 8px #ef444499; }
 .neon .hlp-e { border-color: var(--line); }
 .neon .hlp-status.watching { text-shadow: 0 0 10px #22c55e88; }
@@ -268,3 +265,88 @@
 .neon:not(.neon-still) .ai-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes ai-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 .neon .ai-table th, .neon .ai-table td { border-color: var(--line); } .neon .ai-table th { background: #ffffff08; }
+
+/* ---------- the VAYTA layout's new parts, in glass ---------- */
+.neon .side-panel, .neon .sp-show { background: var(--panel); backdrop-filter: var(--glass); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 0 0 1px #ffffff06, 0 24px 70px #0007; }
+.neon .sp-bar { border-bottom-color: var(--line); }
+.neon .sp-show { padding: 14px 0; }
+.neon .top-tools .tt.on { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
+.neon .top-tools .tt:hover:not(:disabled) { background: #ffffff0d; }
+.neon .top-search { background: var(--well); border-color: var(--line); }
+.neon .top-rings { border-color: var(--line); }
+.neon .ring .rt { stroke: #ffffff1c; }
+.neon .ring .rv { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent)); }
+.neon .find-pop { background: #13141cf0; backdrop-filter: var(--glass); border-color: var(--line); border-radius: 18px; box-shadow: 0 0 0 1px #ffffff08, 0 30px 80px #000c; animation: th-pop .25s var(--ease-pop); }
+.neon .find-item.on, .neon .find-item:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 10%, transparent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+/* The main action carries the wave (VAYTA's "New session" look); nothing else runs light around its edges. */
+.neon .side-head .new-server { border: 0; background-size: 200% 100%;
+  background-image: linear-gradient(110deg, color-mix(in srgb, var(--accent) 75%, #7a5cff), var(--accent) 40%, color-mix(in srgb, var(--accent) 55%, #22d3ee) 60%, color-mix(in srgb, var(--accent) 75%, #7a5cff));
+  animation: th-flow 5s steps(150) infinite; }
+@keyframes th-flow { to { background-position: -200% 0; } }
+/* The system tree's branch lines pick up the accent. */
+.neon .node-head ~ .server-group::before { border-left-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+.neon .node-head ~ .server-group > a::after { border-top-color: color-mix(in srgb, var(--accent) 30%, transparent); }
+/* Fleet home: the branch glows from this panel out to each system. */
+.neon .fleet-hub { background: color-mix(in srgb, var(--accent) 8%, #ffffff06); border-color: color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 16px; box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 16%, transparent); }
+.neon .fleet-trunk, .neon .fleet-sys::before { background: linear-gradient(#7a5cff, var(--accent)); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent); }
+.neon .fleet-systems::before { background: linear-gradient(90deg, #7a5cff, var(--accent), #7a5cff); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent); }
+.neon .fleet-sys { background: #ffffff06; border-color: var(--line); border-radius: 16px; }
+.neon .fleet-srv { background: #ffffff08; border-color: var(--line); }
+.neon .fleet-srv:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 14px -4px var(--accent); }
+.neon .sp-item, .neon .sp-ok { border-radius: 12px; }
+.neon .sp-ok { background: #ffffff06; border-color: var(--line); }
+.neon .sp-on { box-shadow: 0 0 6px var(--green); }
+
+/* Graphite: VAYTA's graphite glass (deeper, cooler surfaces). */
+.neon.theme-graphite { --bg: #0c0d13; --panel: rgba(18, 20, 28, .82); --panel-2: rgba(34, 38, 52, .7); --line: #242838; --border: #2a2f42; --text: #eceffa; --muted: #8a90a8; }
+.neon.theme-graphite body, .neon.theme-graphite #neonBackdrop { background: radial-gradient(900px 600px at 12% -10%, rgba(139, 92, 246, .22), transparent 60%), radial-gradient(800px 700px at 100% 110%, rgba(34, 211, 238, .14), transparent 60%), #0c0d13; }
+
+/* ---------- the concept's Neon details for the rebuilt top bar, tree, server page, side panel and Fleet ---------- */
+.neon .brand { color: var(--text); }
+.neon .icon-btn { border-color: var(--line); background: #ffffff06; }
+.neon .icon-btn:hover:not(:disabled), .neon .icon-btn[aria-expanded="true"] { background: #ffffff12; }
+.neon .top-pop { background: #13141cf2; backdrop-filter: var(--glass); border-color: var(--line); border-radius: 16px; box-shadow: 0 0 0 1px #ffffff08, 0 20px 60px #000c; animation: th-pop .22s var(--ease-pop); }
+.neon .theme-preset { border-color: var(--line); background: #ffffff05; }
+.neon .theme-preset.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 16px -4px var(--accent); }
+.neon .tt.has-dot::after { box-shadow: 0 0 6px var(--accent); }
+/* tree */
+.neon .sys-block .mini-bar > span:not(.warm):not(.hot), .neon .fleet-sys .mini-bar > span:not(.warm):not(.hot) { background: linear-gradient(90deg, var(--g1), var(--g3)); }
+.neon .sys-block .mini-bar, .neon .fleet-sys .mini-bar { background: #ffffff14; }
+.neon #serverList .server-group > a::before { border-color: var(--line); }
+.neon #serverList a.active { box-shadow: inset 2px 0 0 var(--accent); }
+.neon .srv-st { background: #3a3f58; }
+.neon #serverList a.s-running .srv-st, .neon .fleet-srv.s-running .srv-st { box-shadow: 0 0 6px var(--green); }
+.neon .node-dot:not(.off) { box-shadow: 0 0 6px var(--green); }
+/* server page: soft glass buttons; underlined tabs whose line flows like VAYTA's (no sweeping light on tabs) */
+.neon .server-head .controls button:not(.green) { background: linear-gradient(180deg, #ffffff0d, #ffffff04); border-color: #ffffff14; }
+.neon .server-head .controls button.green { background: color-mix(in srgb, var(--green) 18%, transparent); border-color: color-mix(in srgb, var(--green) 45%, transparent); }
+.neon .tabs { gap: 2px; padding-bottom: 0; flex-wrap: nowrap; border-bottom: 1px solid var(--line); }
+.neon .tabs button { border: 0; border-radius: 8px 8px 0 0; padding: 7px 11px 9px; background: transparent; }
+.neon .tabs button:hover:not(:disabled) { background: #ffffff08; }
+.neon .tabs button.active { background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 12%, transparent)); border-color: transparent; }
+.neon .tabs button.active::before { display: none !important; }
+.neon .tabs button.active::after, .neon-still .tabs button.active::after, .neon-paused .tabs button.active::after {
+  display: block; inset: auto 8px -1px 8px; height: 2px; border-radius: 2px; z-index: 1; opacity: .9;
+  background-size: 200% 100%; background-image: linear-gradient(110deg, var(--g1), var(--g2) 40%, var(--g3) 60%, var(--g1));
+  animation: th-flow 5s steps(150) infinite; }
+.neon-still .tabs button.active::after { animation: none; }
+.neon .console.quick-console { background: var(--well); border-color: var(--line); }
+.neon .ov-now .kv b { color: var(--text); }
+/* side panel */
+.neon .sp-card { background: #ffffff05; border-color: var(--line); }
+.neon .sp-tabs button { border-color: var(--line); }
+.neon .sp-tabs button.on { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* Fleet */
+.neon .fleet-drop { border-color: var(--line); }
+.neon .fleet-sys.over { box-shadow: 0 0 24px -6px var(--accent); }
+
+/* link codes from before HAMR */
+.neon .legacy-row { background: #ffffff05; border-color: var(--line); }
+/* A blur can't work inside the already-blurred top bar, so the menus get a solid glass colour instead of see-through. */
+.neon .topbar .top-pop { background: #14151d; backdrop-filter: none; }
+.neon.theme-graphite .topbar .top-pop { background: #12141b; }
+/* the tour */
+.neon .tour-tip { background: #14151df5; border-color: var(--line); border-radius: 16px; box-shadow: 0 0 0 1px #ffffff08, 0 24px 70px #000d; animation: th-pop .25s var(--ease-pop); }
+.neon .tour-hole { border-radius: 14px; outline-color: color-mix(in srgb, var(--accent) 80%, transparent); box-shadow: 0 0 0 9999px rgb(0 0 0 / .62), 0 0 26px color-mix(in srgb, var(--accent) 45%, transparent); transition: left .3s, top .3s, width .3s, height .3s; }
+.neon-still .tour-hole { transition: none; }
+.neon .settings-thanks { border-color: color-mix(in srgb, var(--gold) 30%, var(--line)); }

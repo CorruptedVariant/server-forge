@@ -1,6 +1,6 @@
 // What's downloading right now, for the progress panel. Download code just calls trackDownload(); which server it counts
 // for comes from the request it's running in (withDownloads), so installers don't have to pass it along. Downloads outside
-// a scope (game server installs, which have their own progress) aren't tracked. SF Mod Manager has one default scope.
+// a scope (game server installs, which have their own progress) aren't tracked. HAMR Mods has one default scope.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 
@@ -23,7 +23,7 @@ let notifyAt = 0;
 
 export const withDownloads = <T>(scope: string, fn: () => T): T => scopeOf.run(scope, fn);
 
-/** SF Mod Manager: everything counts, and changes go to `fn`. */
+/** HAMR Mods: everything counts, and changes go to `fn`. */
 export function watchAllDownloads(scope: string, fn: (list: ModDownload[]) => void) {
   defaultScope = scope;
   listener = fn;

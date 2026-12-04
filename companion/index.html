@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; frame-src http://127.0.0.1:*">
-<title>SF Mod Manager</title>
+<title>HAMR Mods</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 <script type="module" src="appearance.js"></script>
@@ -16,7 +16,7 @@
     <span class="credit">Created by CorruptedVariant · <a href="#" id="btnAbout">About &amp; help</a></span>
   </div>
   <div class="top-center">
-    <div class="brand"><img src="icon.png" alt=""> SF <span>Mod Manager</span></div>
+    <div class="brand"><img src="icon.png" alt=""> HAMR <span>Mods</span></div>
   </div>
   <div class="top-right">
     <button type="button" class="small settings-btn" id="btnSettings" title="Settings and updates">⚙ Settings<span class="update-dot" id="settingsDot" hidden title="An update is available"></span></button>
@@ -52,16 +52,16 @@
 
   <section class="card" id="addServerCard">
     <h3>Add a server</h3>
-    <p class="muted">Paste the link from the server owner (their Server Forge → the server's Mods tab → Share mods with players). Works for Valheim, Minecraft Java, Minecraft Bedrock, Satisfactory, Terraria (tModLoader), Space Engineers, Factorio, Palworld, Enshrouded, V Rising, Project Zomboid and 7 Days to Die servers.</p>
+    <p class="muted">Paste the link from the server owner (their HAMR → the server's Mods tab → Share mods with players). Works for Valheim, Minecraft Java, Minecraft Bedrock, Satisfactory, Terraria (tModLoader), Space Engineers, Factorio, Palworld, Enshrouded, V Rising, Project Zomboid and 7 Days to Die servers.</p>
     <form id="linkForm" class="row">
       <input id="linkInput" placeholder="thmods://192.168.1.50:8191/…" spellcheck="false" autocomplete="off">
       <button class="primary" type="submit">Add server</button>
     </form>
-    <p class="muted small">Want to run your own server? <a href="https://github.com/CorruptedVariant/server-forge/releases/latest" target="_blank" rel="noopener">Get Server Forge</a>: the free server panel these share links come from.</p>
+    <p class="muted small">Want to run your own server? <a href="https://github.com/CorruptedVariant/server-forge/releases/latest" target="_blank" rel="noopener">Get HAMR</a>: the free server panel these share links come from.</p>
   </section>
 
   <nav class="game-tabs" id="gameTabs">
-    <span class="sv-bar-brand" title="SF Mod Manager"><img src="icon.png" alt=""> SF Mod Manager</span>
+    <span class="sv-bar-brand" title="HAMR Mods"><img src="icon.png" alt=""> HAMR Mods</span>
     <button type="button" data-game="valheim">Valheim</button>
     <button type="button" data-game="java">Minecraft Java</button>
     <button type="button" data-game="palworld">Palworld</button>
@@ -194,14 +194,14 @@
   </div>
 </dialog>
 <dialog id="aboutDialog" class="about">
-  <h2><img src="icon.png" alt=""> SF Mod Manager <span class="muted" id="aboutVersion"></span></h2>
+  <h2><img src="icon.png" alt=""> HAMR Mods <span class="muted" id="aboutVersion"></span></h2>
   <p><span class="beta-badge">Beta</span> This app is actively being worked on and updates are frequent. If something goes wrong, please report it.</p>
   <p class="muted small" id="aboutUpdate"></p>
   <div class="row tight wrap">
     <button class="small" id="btnAboutUpdates">Updates…</button>
     <a class="small button-like" id="aboutReport" href="https://github.com/CorruptedVariant/server-forge/issues/new/choose" target="_blank" rel="noopener">Report a problem</a>
     <a class="small button-like" href="https://github.com/CorruptedVariant/sf-mod-manager-releases/releases" target="_blank" rel="noopener">What's new</a>
-    <a class="small button-like" href="https://github.com/CorruptedVariant/server-forge/releases/latest" target="_blank" rel="noopener">Get Server Forge</a>
+    <a class="small button-like" href="https://github.com/CorruptedVariant/server-forge/releases/latest" target="_blank" rel="noopener">Get HAMR</a>
   </div>
   <p class="muted small">Created by CorruptedVariant. Free software under the <a href="https://github.com/CorruptedVariant/server-forge/blob/main/LICENSE" target="_blank" rel="noopener">GNU GPL v3</a>:
     you may use, change and share it, and the <a href="https://github.com/CorruptedVariant/server-forge/tree/main/companion" target="_blank" rel="noopener">source code</a> is public. It comes with no warranty.
@@ -211,7 +211,7 @@
 <dialog id="settingsDialog" class="about settings">
   <h2>⚙ Settings</h2>
   <section class="settings-section">
-    <h3>Update SF Mod Manager</h3>
+    <h3>Update HAMR Mods</h3>
     <div id="appUpdateInfo"><p class="muted small">Checking for updates…</p></div>
     <div class="row tight wrap">
       <button class="small primary" id="btnSettingsInstall" hidden>Install update</button>

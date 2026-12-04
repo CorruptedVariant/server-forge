@@ -1,5 +1,6 @@
 // Accounts, password hashing, login sessions and API keys.
 import { randomBytes, scryptSync, timingSafeEqual, randomUUID, createHash } from 'node:crypto';
+import { isLegacyKey, legacyAccepted } from './legacy.ts';
 import { readJson, writeJson } from './store.ts';
 import { grantsFor, normalizeGrants, assertCanGrant, type Grants, type GlobalPerm, type Preset, type Principal } from './permissions.ts';
 
@@ -41,6 +42,8 @@ export interface ApiKey {
   lastUsed?: number;
   /** Stops working after this time (null = never). */
   expiresAt?: number | null;
+  /** Made to replace this older key (a node link renewed with a HAMR key): that key is deleted once this one is used. */
+  replaces?: string;
 }
 
 export type PublicApiKey = Omit<ApiKey, 'keyHash'>;
@@ -343,7 +346,7 @@ export function createApiKey(
 ): { key: string; apiKey: PublicApiKey } {
   const clean = String(name ?? '').trim();
   if (!clean || clean.length > 60) throw new Error('Give the key a name (up to 60 characters), e.g. "Discord bot".');
-  const key = `th_${randomBytes(24).toString('hex')}`;
+  const key = `hamr_${randomBytes(24).toString('hex')}`;
   if (!['admin', 'operator', 'viewer', 'custom'].includes(preset)) throw new Error('Unknown access level.');
   const g = grantsFor(preset, grants, serverIds);
   if (by) assertCanGrant(by, g);
@@ -403,6 +406,44 @@ export function deleteApiKey(id: string, by: Principal | null = null): void {
 }
 
 /**
+ * A new HAMR key with the same name, permissions and expiry as an old one. With `keepOld` (node links, renewed by the
+ * main panel over the link itself) the old key keeps working until the new one is first used, then it's deleted;
+ * otherwise the old key is deleted straight away. Returns the new key once.
+ */
+export function replaceApiKey(id: string, keepOld: boolean, by: Principal | null = null): { key: string; apiKey: PublicApiKey } {
+  const keys = loadKeys();
+  const old = keys.find((k) => k.id === id);
+  if (!old) throw new Error('API key not found.');
+  if (by && !by.owner) assertCanGrant(by, old.grants);
+  const key = `hamr_${randomBytes(24).toString('hex')}`;
+  const apiKey: ApiKey = {
+    ...old,
+    id: randomUUID(),
+    keyHash: sha256(key),
+    prefix: key.slice(0, 10),
+    createdAt: Date.now(),
+    createdBy: by?.name ?? old.createdBy,
+    lastUsed: undefined,
+    ...(keepOld ? { replaces: old.id } : {}),
+  };
+  if (!keepOld) delete apiKey.replaces;
+  // Renewing twice before the first new key was used: drop the unused one.
+  const rest = keys.filter((k) => (keepOld ? k.replaces !== old.id : k.id !== old.id));
+  writeJson(KEYS_FILE, [...rest, apiKey]);
+  const { keyHash: _, ...pub } = apiKey;
+  return { key, apiKey: pub };
+}
+
+/** Keys made before HAMR that still work and haven't been replaced yet (a renewed node link counts as replaced). */
+export function legacyApiKeys(): (PublicApiKey & { nodeLink: boolean })[] {
+  const keys = loadKeys();
+  const replaced = new Set(keys.map((k) => k.replaces).filter(Boolean));
+  return keys
+    .filter((k) => isLegacyKey(k.prefix) && !replaced.has(k.id) && (!k.expiresAt || k.expiresAt > Date.now()))
+    .map(({ keyHash: _, ...rest }) => ({ ...rest, nodeLink: /^Node link/.test(rest.name) }));
+}
+
+/**
  * 0.5.0: node links (the keys "Use this system as a node" makes) also carry storage, so a master panel can show and
  * manage Tavern Vault on its nodes. Links made before 0.5.0 get the storage permissions once; returns how many changed.
  */
@@ -427,8 +468,9 @@ export function usedAsNode(): boolean {
 let lastUsedSaved = 0;
 
 export function apiKeyPrincipal(key: string | undefined): Principal | null {
-  // "th_" = Server Forge; "gsp_" keys were issued before the rename and still work.
-  if (!key || !/^(th|gsp)_/.test(key)) return null;
+  // "hamr_" = HAMR. Keys made by Server Forge ("th_") and before that ("gsp_") work until the legacy cutoff (legacy.ts).
+  if (!key || !/^(hamr|th|gsp)_/.test(key)) return null;
+  if (isLegacyKey(key) && !legacyAccepted()) return null;
   const keys = loadKeys();
   const hash = Buffer.from(sha256(key), 'hex');
   const match = keys.find((k) => {
@@ -437,6 +479,14 @@ export function apiKeyPrincipal(key: string | undefined): Principal | null {
   });
   if (!match) return null;
   if (match.expiresAt && match.expiresAt < Date.now()) return null;
+  // A renewed node link is in use: the old key it replaces can go now.
+  if (match.replaces) {
+    const old = match.replaces;
+    delete match.replaces;
+    match.lastUsed = Date.now();
+    writeJson(KEYS_FILE, keys.filter((k) => k.id !== old));
+    return { kind: 'apikey', id: match.id, name: `API key "${match.name}"`, owner: false, grants: match.grants };
+  }
   // Record "last used" at most once a minute to avoid rewriting the file on every request.
   match.lastUsed = Date.now();
   if (Date.now() - lastUsedSaved > 60_000) {

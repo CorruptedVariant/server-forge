@@ -240,7 +240,7 @@ function ask(message, value = '') {
 
 /**
  * Asks yes/no in the panel's own dialog; resolves to true for OK. Used instead of confirm(): in the desktop app
- * (Electron on Windows) the page often stopped taking clicks after a native confirm box closed, until Server Forge was
+ * (Electron on Windows) the page often stopped taking clicks after a native confirm box closed, until HAMR was
  * reopened.
  */
 function confirmBox(message, okLabel = 'OK') {
@@ -282,12 +282,12 @@ function show(view) {
 }
 
 /**
- * The panel's name follows what it does: "Server Forge", "Server Forge Master" (only manages other systems) or "Super Server Forge"
+ * The panel's name follows what it does: "HAMR", "HAMR Master" (only manages other systems) or "Super HAMR"
  * (manages other systems and has its own servers or storage). Sent by the service with /api/me and the storage summary.
  */
 function applyPanelName(panel) {
   if (panel) state.panel = panel;
-  const name = state.panel?.name ?? 'Server Forge';
+  const name = state.panel?.name ?? 'HAMR';
   const brand = document.querySelector('.brand > span');
   if (brand) brand.textContent = name;
   document.querySelectorAll('.auth-brand span').forEach((s) => (s.textContent = name));
@@ -295,10 +295,10 @@ function applyPanelName(panel) {
   if (brand)
     brand.title =
       {
-        master: 'Server Forge Master: this panel manages other systems (nodes) and has no game servers or storage of its own.',
-        super: 'Super Server Forge: this panel manages other systems (nodes) and has its own game servers or storage too.',
-        node: 'Server Forge Node: a main panel on another system manages this one.',
-        supernode: 'Super Server Forge Node: a main panel on another system manages this one, and Tavern Vault is here too.',
+        master: 'HAMR Master: this panel manages other systems (nodes) and has no game servers or storage of its own.',
+        super: 'Super HAMR: this panel manages other systems (nodes) and has its own game servers or storage too.',
+        node: 'HAMR Node: a main panel on another system manages this one.',
+        supernode: 'Super HAMR Node: a main panel on another system manages this one, and Tavern Vault is here too.',
       }[state.panel?.role] ?? '';
 }
 
@@ -319,7 +319,7 @@ function showBuild(build) {
     $('appVersion').appendChild(badge);
   }
   const beta = el('span', 'build-badge beta', 'Beta');
-  beta.title = 'Server Forge is in beta: it is actively being worked on and updates are frequent.';
+  beta.title = 'HAMR is in beta: it is actively being worked on and updates are frequent.';
   $('appVersion').appendChild(beta);
   document.body.classList.toggle('dev-build', dev);
   state.dev = dev;
@@ -349,6 +349,7 @@ function applyMe(me) {
   state.build = me.build;
   state.version = me.version;
   state.updatedFrom = me.updatedFrom;
+  state.legacyUntil = me.legacyUntil ?? null;
   // Where new servers go by default (the development panel keeps its own folder).
   state.platform = me.platform;
   if (me.platform === 'linux') {
@@ -426,24 +427,30 @@ async function enterApp(user) {
   renderSidebar();
   connectEvents();
   loadAlerts();
-  // The rename and release notes share one notice; later versions use normal notes.
-  // Linux installs are all newer than the rename, so there's no old name to explain.
-  const announce = state.platform === 'linux' ? async () => false : showRebrandAnnouncement;
-  void announce({
+  // The rename to HAMR and its release notes share one notice; later versions use normal notes. Then, after every
+  // update, the list of link codes from before HAMR that are still in use (if any).
+  if (hasGlobal('panel.settings')) loadLegacyCodes();
+  void showRebrandAnnouncement({
     version: state.version,
     development: state.build === 'development',
+    updatedFrom: state.updatedFrom?.from ?? null,
+    legacyUntil: state.legacyUntil ? legacyDate(state.legacyUntil) : null,
     loadNotes: version => api('GET', `/api/changelog?version=${encodeURIComponent(version)}`),
     renderNotes,
-  }).then(shown => { if (!shown) showWhatsNew(); }).then(showChannelNotice);
+  }).then(shown => { if (!shown) return showWhatsNew(); }).then(showChannelNotice).then(() => showLegacyCodes(false))
+    // The tour ("Show me around") waits for these startup notices to finish.
+    .finally(() => { window.hamrStartupDone = true; window.dispatchEvent(new Event('hamr-startup-done')); });
   if (hasGlobal('panel.settings')) {
     loadAppUpdate(false);
     // The service checks GitHub every 6 hours; asking it hourly just picks that up.
     setInterval(() => loadAppUpdate(false), 3600_000);
   }
   await loadVaultSummary();
-  const first = location.hash.slice(1) || [...state.servers.keys()][0];
+  // A link to a server (or storage) opens it; otherwise the Fleet home, which is the start page.
+  const first = location.hash.slice(1);
   if (first?.startsWith('storage:') && hasGlobal('storage.view')) showStorage(first.slice(8));
   else if (first && state.servers.has(first)) selectServer(first);
+  else renderShell();
 }
 
 // ---------- live updates ----------
@@ -469,6 +476,7 @@ function connectEvents() {
     state.detail.console.push(line);
     if (state.detail.console.length > 2000) state.detail.console.shift();
     appendConsoleLine(line);
+    if (state.tab === 'overview') renderQuickConsole();
   });
   es.addEventListener('alert', () => loadAlerts());
   es.addEventListener('world-check', (e) => {
@@ -594,7 +602,7 @@ async function updateSystemStats(first = false) {
   const now = Object.keys(systemStats.nodes ?? {}).filter((id) => systemStats.nodes[id]).join();
   if (state.detail) $('btnMove').hidden = !hasGlobal('servers.create') || !moveTargets(state.detail).length;
   if (first || now !== before) return renderSidebar();
-  for (const box of document.querySelectorAll('#serverList .node-res')) fillSystemStats(box, box.dataset.node === 'local' ? systemStats.local : systemStats.nodes?.[box.dataset.node]);
+  for (const box of document.querySelectorAll('#serverList .node-res, #fleetSystems .node-res')) fillSystemStats(box, box.dataset.node === 'local' ? systemStats.local : systemStats.nodes?.[box.dataset.node]);
 }
 setInterval(updateSystemStats, 5000);
 
@@ -611,7 +619,7 @@ setInterval(updateSidebarStats, 3000);
 
 // Servers grouped by game (one section each), in the saved order inside a section (drag to change it). Sections are
 // ordered by where their first server sits in the saved list, so dragging a section moves its servers as a block.
-// BungeeCord networks: which Server Forge servers each proxy's config.yml points at (matched by address), worked out on
+// BungeeCord networks: which HAMR servers each proxy's config.yml points at (matched by address), worked out on
 // every sidebar redraw. proxyLinks: server id -> { proxy, name, address }; proxyChildren: proxy id -> [{ server, name }].
 let proxyLinks = new Map();
 let proxyChildren = new Map();
@@ -644,6 +652,14 @@ function linkProxies() {
   }
 }
 
+var foldedSystems = new Set((() => {
+  try {
+    return JSON.parse(localStorage.getItem('sf-folded-systems') ?? '[]');
+  } catch {
+    return [];
+  }
+})());
+
 function renderSidebar() {
   // Redrawing mid-drag would cancel the drag; catch up when it ends.
   if (dragging) return void (sidebarPending = true);
@@ -673,23 +689,34 @@ function renderSidebar() {
   const multi = byNode.size > 1 || (byNode.size === 1 && !byNode.has('local'));
   const nodesInOrder = [...byNode].sort((a, b) => (a[0] === 'local' ? -1 : b[0] === 'local' ? 1 : a[1].name.localeCompare(b[1].name)));
   for (const [nk, info] of nodesInOrder) {
-    if (multi) {
-      const head = el('div', 'node-head');
-      const offline = info.servers.some((s) => s.nodeOffline);
-      head.append(el('span', `node-dot${offline ? ' off' : ''}`), el('span', null, info.name));
-      if (offline) head.appendChild(el('span', 'node-state', 'offline'));
-      nav.appendChild(head);
-      // The whole system's CPU and RAM, under its name.
-      const res = el('div', 'node-res');
-      res.dataset.node = nk;
-      fillSystemStats(res, nk === 'local' ? systemStats?.local : systemStats?.nodes?.[nk]);
-      nav.appendChild(res);
-    }
+    const folded = foldedSystems.has(nk) && ![...info.servers, ...(info.archived ?? [])].some((s) => s.id === state.selected);
+    const block = el('div', `sys-block${folded ? ' folded' : ''}`);
+    const head = el('button', 'node-head');
+    head.type = 'button';
+    head.title = folded ? 'Show this system’s servers' : 'Hide this system’s servers';
+    const offline = info.servers.some((s) => s.nodeOffline);
+    const label = offline ? 'offline' : nk === 'local' ? (multi ? 'this panel' : `${info.servers.length} server${info.servers.length === 1 ? '' : 's'}`) : `${info.servers.length} server${info.servers.length === 1 ? '' : 's'}`;
+    head.append(el('span', 'tw', folded ? '▸' : '▾'), el('span', `node-dot${offline ? ' off' : ''}`), el('span', 'node-name', info.name), el('small', `node-state${offline ? ' off' : ''}`, label));
+    head.addEventListener('click', () => {
+      if (foldedSystems.has(nk)) foldedSystems.delete(nk);
+      else foldedSystems.add(nk);
+      localStorage.setItem('sf-folded-systems', JSON.stringify([...foldedSystems]));
+      renderSidebar();
+    });
+    block.appendChild(head);
+    // The whole system's CPU and RAM, under its name.
+    const res = el('div', 'node-res');
+    res.dataset.node = nk;
+    fillSystemStats(res, nk === 'local' ? systemStats?.local : systemStats?.nodes?.[nk]);
+    block.appendChild(res);
+    nav.appendChild(block);
+    if (folded) continue;
     if (hasStorage(nk)) nav.appendChild(storageLink(nk, info.name));
     renderGameGroups(nav, info.servers, nk);
     if (info.archived?.length) renderArchived(nav, info.archived, nk);
   }
   if (!systemStats) updateSystemStats(true);
+  renderShell();
 }
 
 // ---------- storage (Tavern Vault) ----------
@@ -699,7 +726,7 @@ const STORAGE_STATE_TEXT = {
   off: 'Tavern Vault: node mode is off',
   nokey: 'Tavern Vault is starting…',
   down: 'Tavern Vault is not answering',
-  old: 'Update Server Forge there (0.5.0+)',
+  old: 'Update HAMR there (0.5.0+)',
   unreachable: 'System not reachable',
 };
 const vaultFor = (nk) => (nk === 'local' ? state.vault?.local : state.vault?.nodes?.find((n) => n.id === nk));
@@ -816,13 +843,13 @@ async function showStorage(nk) {
   frame.removeAttribute('src');
   need.innerHTML = '';
   need.hidden = false;
-  const title = v.state === 'missing' ? `Storage on ${name} needs Tavern Vault` : v.state === 'old' ? `${name} needs a newer Server Forge` : v.state === 'unreachable' ? `Can't reach ${name}` : `Tavern Vault on ${name} isn't connected yet`;
+  const title = v.state === 'missing' ? `Storage on ${name} needs Tavern Vault` : v.state === 'old' ? `${name} needs a newer HAMR` : v.state === 'unreachable' ? `Can't reach ${name}` : `Tavern Vault on ${name} isn't connected yet`;
   need.appendChild(el('h3', null, title));
   need.appendChild(el('p', null, v.message));
   if (v.state === 'missing' || v.state === 'off') {
     const ol = el('ol');
     if (v.state === 'missing') ol.appendChild(el('li', null, `Install Tavern Vault on ${name} (the system that has the drives).`));
-    ol.appendChild(el('li', null, 'Open Tavern Vault → Settings → Node mode (show in Server Forge) and turn it on.'));
+    ol.appendChild(el('li', null, 'Open Tavern Vault → Settings → Node mode (show in HAMR) and turn it on.'));
     ol.appendChild(el('li', null, 'Come back here: pools, drives and SnapRAID show up within a minute, with everything Tavern Vault can do.'));
     need.appendChild(ol);
     need.appendChild(
@@ -830,7 +857,7 @@ async function showStorage(nk) {
         'p',
         'muted small-text',
         nk === 'local'
-          ? 'Tavern Vault is a separate app; Server Forge only shows it. Systems you manage as nodes are linked already (Settings → Nodes), so they need no extra code.'
+          ? 'Tavern Vault is a separate app; HAMR only shows it. Systems you manage as nodes are linked already (Settings → Nodes), so they need no extra code.'
           : `${name} is already linked to this panel as a node, so no new code is needed: its storage comes through the same link.`,
       ),
     );
@@ -872,7 +899,7 @@ function renderGameGroups(nav, servers, nk) {
   for (const [game, group] of ordered) {
     const section = el('div', 'server-group');
     // Keep the selected server visible even if its section was collapsed.
-    const collapsed = collapsedGames.has(game) && !group.servers.some((s) => s.id === state.selected);
+    const collapsed = false; // sections no longer fold on their own: the tree folds by system
     const running = group.servers.filter((s) => ['running', 'starting'].includes(s.status)).length;
     const head = el('button', `group-head${collapsed ? ' collapsed' : ''}`);
     head.type = 'button';
@@ -1077,8 +1104,10 @@ function serverLink(s, game, child = null, archived = false) {
   const backends = proxyChildren.get(s.id)?.length;
   const count = backends ? ` · ${backends} server${backends === 1 ? '' : 's'}` : '';
   if (update) text.appendChild(el('div', 'server-update-label', update.progress == null ? 'Updating…' : `Updating… ${Math.round(update.progress)}%`));
-  text.appendChild(el('div', 'sub', archived ? `${kind} · Archived ${new Date(s.archivedAt).toLocaleDateString()}` : `${kind}${count}${via}${update ? '' : ` · ${STATUS_LABEL[s.status]}${players}`}`));
-  if (linked) a.title = `Behind BungeeCord "${linked.proxy.name}" as "${linked.name}" (${linked.address})`;
+  const sub = archived ? `${kind} · Archived ${new Date(s.archivedAt).toLocaleDateString()}` : `${kind}${count}${via}${update ? '' : ` · ${STATUS_LABEL[s.status]}${players}`}`;
+  text.appendChild(el('div', 'sub', sub));
+  a.title = linked ? `${s.name} · ${sub}
+Behind BungeeCord "${linked.proxy.name}" as "${linked.name}" (${linked.address})` : `${s.name} · ${sub}`;
   // Mini CPU/RAM view (filled in by updateSidebarStats) for servers that are running.
   if (['running', 'starting', 'stopping'].includes(s.status)) {
     const mini = el('div', 'mini-res');
@@ -1087,6 +1116,8 @@ function serverLink(s, game, child = null, archived = false) {
     text.appendChild(mini);
   }
   a.appendChild(text);
+  // The concept's row: players online, then the status light.
+  a.append(el('span', 'srv-count', s.status === 'running' ? String(s.live?.playerCount ?? 0) : ''), el('span', 'srv-st'));
   a.addEventListener('click', (e) => {
     e.preventDefault();
     selectServer(s.id);
@@ -1151,13 +1182,14 @@ function renderHeader() {
   renderServerUpdate(update);
   const pill = $('svStatus');
   pill.className = `pill s-${update ? 'updating' : d.status}`;
-  pill.textContent = update ? 'Updating…' : STATUS_LABEL[d.status];
-  const meta = [];
   const upSince = uptimeSince(d);
-  if (upSince) meta.push(`up ${duration(Date.now() - upSince)}`);
-  if (d.pid) meta.push(`PID ${d.pid}`);
-  meta.push(d.installDir);
+  pill.textContent = update ? 'Updating…' : `${STATUS_LABEL[d.status]}${upSince ? ` · ${duration(Date.now() - upSince)}` : ''}`;
+  // One line under the name, as in the concept: game · system · port · players. The folder and PID are on hover.
+  const meta = [$('svGame').textContent.replace(/ · on .*$/, ''), d.node?.name ?? 'This system'];
+  if (d.connection?.port) meta.push(`port ${d.connection.port}`);
+  if (d.status === 'running') meta.push(`${d.live?.playerCount ?? 0}${d.connection?.maxPlayers ? ` / ${d.connection.maxPlayers}` : ''} players`);
   $('svMeta').textContent = meta.join(' · ');
+  $('svMeta').title = [d.installDir, d.pid ? `PID ${d.pid}` : ''].filter(Boolean).join(' · ');
   const conflict = d.folderConflict
     ? `Shared folder: ${d.folderConflict}. This panel won't start, update or delete this server. Give it its own folder, or remove it from this panel (without deleting files).`
     : '';
@@ -1184,6 +1216,11 @@ function renderHeader() {
   // Moving needs somewhere to move to: another system that can take it (see moveTargets).
   $('btnMove').hidden = !hasGlobal('servers.create') || !moveTargets(d).length;
   $('btnCountdown').disabled = busy || !running || !!d.countdown || !!update;
+  // Start while it's stopped, Restart while it runs (the concept's action row).
+  const down = ['stopped', 'crashed', 'unknown'].includes(d.status) || archived;
+  $('btnStart').classList.toggle('gone', !down);
+  $('btnRestart').classList.toggle('gone', down);
+  $('btnMore').hidden = [...$('morePop').children].every((b) => b.hidden);
   renderCountdown();
 }
 
@@ -1365,7 +1402,7 @@ async function openPortsHelp(id) {
   const tips = [
     ...h.notes,
     'Give this system a fixed address on your network (a "DHCP reservation" in the router), or the forward stops working when its address changes.',
-    'Your public IP can change now and then. Server Forge warns you when it does.',
+    'Your public IP can change now and then. HAMR warns you when it does.',
     'Test from outside your network (e.g. a phone on mobile data), not from this system.',
   ];
   const ul = el('ul', 'muted small-text');
@@ -1539,10 +1576,10 @@ async function renderPlayersTab() {
   $('plCount').textContent = data.players.length ? `${data.players.length}` : '';
   $('plHelp').textContent =
     data.game === 'java'
-      ? 'Everyone who has joined since Server Forge started tracking. Heads come from mc-heads.net.'
+      ? 'Everyone who has joined since HAMR started tracking. Heads come from mc-heads.net.'
       : data.game === 'bedrock'
-        ? "Everyone who has joined since Server Forge started tracking. Bedrock doesn't share player skins, so players are shown by name."
-        : 'Everyone who has joined since Server Forge started tracking. Use Actions to make someone an admin (F5 console in-game), ban them or put them on the allow list: no IDs to look up.';
+        ? "Everyone who has joined since HAMR started tracking. Bedrock doesn't share player skins, so players are shown by name."
+        : 'Everyone who has joined since HAMR started tracking. Use Actions to make someone an admin (F5 console in-game), ban them or put them on the allow list: no IDs to look up.';
   const list = $('plList');
   list.innerHTML = '';
   if (!data.players.length) list.appendChild(el('p', 'muted', 'Nobody has joined yet.'));
@@ -1847,7 +1884,7 @@ async function runDiagAction(a, btn) {
       toast('EULA accepted. Start the server again.');
     } else if (a.type === 'install-vcredist') {
       const where = state.detail.node?.name ?? 'this PC';
-      if (!(await confirmBox(`Install the Microsoft Visual C++ Redistributable (x64) on ${where}?\n\nServer Forge downloads Microsoft's installer and runs it quietly. Windows will ask for admin rights on ${where}, so someone needs to be there to click Yes. It takes a minute or two.`, 'Install'))) {
+      if (!(await confirmBox(`Install the Microsoft Visual C++ Redistributable (x64) on ${where}?\n\nHAMR downloads Microsoft's installer and runs it quietly. Windows will ask for admin rights on ${where}, so someone needs to be there to click Yes. It takes a minute or two.`, 'Install'))) {
         btn.disabled = false;
         return;
       }
@@ -1891,6 +1928,8 @@ async function renderOverview() {
   const d = state.detail;
   const live = d.live;
   renderJob();
+  renderRightNow();
+  renderQuickConsole();
 
   $('ovPlayerCount').textContent = d.status === 'running' ? `${live.playerCount ?? 0} online` : '';
   const list = $('ovPlayers');
@@ -1946,7 +1985,7 @@ async function renderOverview() {
     for (const b of world.bosses) {
       const pill = el('div', `boss${b.defeated ? ' done' : b.unsure ? ' unsure' : ''}`, b.unsure ? `${b.name} ?` : b.name);
       if (b.unsure) {
-        pill.title = `Can't tell yet. This world has a defeat marker Server Forge doesn't recognise (${world.unknownKeys.join(', ')}). It may be ${b.name}'s, or come from a mod or an older Valheim version.`;
+        pill.title = `Can't tell yet. This world has a defeat marker HAMR doesn't recognise (${world.unknownKeys.join(', ')}). It may be ${b.name}'s, or come from a mod or an older Valheim version.`;
       }
       box.appendChild(pill);
     }
@@ -2148,12 +2187,12 @@ function renderNetwork() {
   for (const s of n.servers) {
     const row = el('div', 'node-row');
     const info = el('div', 'node-info');
-    // Which Server Forge server this is: same address (and the same name, when two servers share an address).
+    // Which HAMR server this is: same address (and the same name, when two servers share an address).
     const match = n.candidates.find((c) => c.address === s.address && c.suggested === s.name) ?? n.candidates.find((c) => c.address === s.address);
     const title = el('b', null, s.name);
     info.appendChild(title);
     if (s.name === first) info.appendChild(el('span', 'type-badge loc-server', 'Players land here'));
-    info.appendChild(el('div', 'muted small-text', [s.address, match ? `Server Forge: ${match.name}${match.node ? ` (on ${match.node})` : ''}` : null, s.restricted ? 'restricted' : null].filter(Boolean).join(' · ')));
+    info.appendChild(el('div', 'muted small-text', [s.address, match ? `HAMR: ${match.name}${match.node ? ` (on ${match.node})` : ''}` : null, s.restricted ? 'restricted' : null].filter(Boolean).join(' · ')));
     row.appendChild(info);
     if (hasPerm('properties.edit')) {
       const actions = el('div', 'actions');
@@ -2186,7 +2225,7 @@ function renderNetwork() {
     list.appendChild(row);
   }
   if (!n.servers.length && !n.error) list.appendChild(el('p', 'muted', 'No servers yet.'));
-  // The picker: Server Forge's Java servers (address filled in), or "Another server" for anything else.
+  // The picker: HAMR's Java servers (address filled in), or "Another server" for anything else.
   const pick = $('networkPick');
   pick.innerHTML = '';
   pick.add(new Option('Another server (type its address)', ''));
@@ -2433,7 +2472,7 @@ async function loadDiscord() {
   try {
     d = await api('GET', `/api/servers/${id}/discord`);
   } catch {
-    // A node running an older Server Forge doesn't have this.
+    // A node running an older HAMR doesn't have this.
     $('discordCard').hidden = true;
     return;
   }
@@ -2528,12 +2567,12 @@ const UPDATE_GAMES = {
   },
   valheim: {
     source: 'Steam',
-    autoHelp: "Automatic updates: when Steam has a new Valheim server build, Server Forge waits until nobody is online (at most an hour; Valheim can't message players), backs up the world, lets Steam install the update and starts the server again. Mods (BepInEx) are kept, but a big game update can break some until their authors update them. Checked every 30 minutes. Players' games must be on the same version (Steam updates them).",
+    autoHelp: "Automatic updates: when Steam has a new Valheim server build, HAMR waits until nobody is online (at most an hour; Valheim can't message players), backs up the world, lets Steam install the update and starts the server again. Mods (BepInEx) are kept, but a big game update can break some until their authors update them. Checked every 30 minutes. Players' games must be on the same version (Steam updates them).",
     forceHelp: 'Force update: asks Steam right now and re-runs the update with a full file check, even if this server already looks up to date. Same steps: backup, update, start.',
   },
   satisfactory: {
     source: 'Steam',
-    autoHelp: "Automatic updates: when Steam has a new Satisfactory server build, Server Forge waits until nobody is online (at most an hour; Satisfactory can't message players), saves and backs up, lets Steam install the update and starts the server again. Players' games must be on the same version (Steam updates them). Mods may need updating in Satisfactory Mod Manager after a big game update. Checked every 30 minutes.",
+    autoHelp: "Automatic updates: when Steam has a new Satisfactory server build, HAMR waits until nobody is online (at most an hour; Satisfactory can't message players), saves and backs up, lets Steam install the update and starts the server again. Players' games must be on the same version (Steam updates them). Mods may need updating in Satisfactory Mod Manager after a big game update. Checked every 30 minutes.",
     forceHelp: 'Force update: asks Steam right now and re-runs the update with a full file check, even if this server already looks up to date.',
   },
   spaceengineers: {
@@ -2549,7 +2588,7 @@ const UPDATE_GAMES = {
   ...Object.fromEntries(
     [
       ['palworld', 'Palworld', 'players get a 5-minute countdown in chat'],
-      ['enshrouded', 'Enshrouded', "Server Forge waits until nobody is online (at most an hour; Enshrouded can't message players)"],
+      ['enshrouded', 'Enshrouded', "HAMR waits until nobody is online (at most an hour; Enshrouded can't message players)"],
       ['sevendays', '7 Days to Die', 'players get a 5-minute countdown in chat'],
       ['zomboid', 'Project Zomboid', 'players get a 5-minute countdown in chat'],
       ['vrising', 'V Rising', 'players get a 5-minute countdown in chat'],
@@ -2645,7 +2684,7 @@ $('btnBuForce').addEventListener('click', async () => {
   const src = UPDATE_GAMES[state.detail.game]?.source ?? 'for updates';
   let minutes = 0;
   if (running) {
-    const answer = await ask(`Force update: Server Forge checks ${src} right now and installs the latest server, even if this one looks up to date.\n\nThe server is running. Warn players for how many minutes before it stops? (0 = right away)`, '5');
+    const answer = await ask(`Force update: HAMR checks ${src} right now and installs the latest server, even if this one looks up to date.\n\nThe server is running. Warn players for how many minutes before it stops? (0 = right away)`, '5');
     if (answer === null) return;
     minutes = Math.max(0, Math.min(Number(answer) || 0, 60));
   } else if (!await confirmBox(`Force update: check ${src} right now and install the latest server, even if this one looks up to date?\n\nThe world is backed up first; worlds and settings are kept.`)) return;
@@ -2823,7 +2862,7 @@ $('moveForm').addEventListener('submit', async (e) => {
     $('moveSubmit').disabled = false;
   }
 });
-// Hiding the dialog doesn't stop the move; it carries on in Server Forge.
+// Hiding the dialog doesn't stop the move; it carries on in HAMR.
 $('moveClose').addEventListener('click', () => $('moveDialog').close());
 $('moveDialog').addEventListener('close', () => {
   if (moveWatch) toast('The move carries on in the background; the server shows in its new place when it\'s done.');
@@ -2856,7 +2895,7 @@ function updateDeleteDialog() {
   const backups = $('delBackups').checked;
   const destructive = files || backups;
   $('delConfirmBox').hidden = !destructive;
-  $('delSubmit').textContent = files && backups ? 'Delete server, files and backups' : files ? 'Delete server and files' : backups ? 'Delete server and backups' : 'Remove from Server Forge';
+  $('delSubmit').textContent = files && backups ? 'Delete server, files and backups' : files ? 'Delete server and files' : backups ? 'Delete server and backups' : 'Remove from HAMR';
   $('delSubmit').disabled = destructive && $('delConfirm').value.trim() !== state.detail.name.trim();
 }
 $('btnDelete').addEventListener('click', async () => {
@@ -3595,7 +3634,7 @@ $('worldCheats').addEventListener('change', () => {
 $('worldUnlock').addEventListener('click', async (e) => {
   e.preventDefault();
   const ok = await confirmBox(
-    'Unlock experiments?\n\nThe game never lets you turn experiments off, because the world may contain experimental blocks, items or data that break without them (missing blocks, lost items, or a world that won\'t load).\n\nServer Forge keeps a copy of the world settings file (level.dat.tavernhost-bak), but make a backup on the Backups tab first to be safe.',
+    'Unlock experiments?\n\nThe game never lets you turn experiments off, because the world may contain experimental blocks, items or data that break without them (missing blocks, lost items, or a world that won\'t load).\n\nHAMR keeps a copy of the world settings file (level.dat.tavernhost-bak), but make a backup on the Backups tab first to be safe.',
   );
   if (!ok) return;
   worldUnlocked = true;
@@ -3854,7 +3893,7 @@ document.addEventListener('click', (e) => {
   if (b) openBrowser(b.dataset.browse).catch((err) => toast(err.message, true));
 });
 
-// ---------- new server (Server Forge downloads the software) ----------
+// ---------- new server (HAMR downloads the software) ----------
 
 function slug(name) {
   return name.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -4401,6 +4440,7 @@ async function loadAlerts() {
   $('btnAlerts').classList.toggle('has-error', open.some((a) => a.level === 'error'));
   $('btnAlerts').classList.toggle('quiet', !open.length);
   if (!$('alertsPop').hidden) renderAlerts();
+  renderSidePanel();
 }
 
 function renderAlerts() {
@@ -4575,11 +4615,11 @@ function renderChatRelay() {
     ? `Using scripting version ${r.moduleVersion}. If chat stops after a Bedrock update, change the version and press Update.`
     : `Scripting version ${r.suggestedVersion} (${r.suggestedFrom}). It must match this Bedrock version (Minecraft 26.51 uses 2.11.x-beta).`;
   $('chatBetaWarn').hidden = r.betaApis !== false;
-  // Older relays were turned on before Server Forge also set this; pressing Update fixes it.
+  // Older relays were turned on before HAMR also set this; pressing Update fixes it.
   $('chatBetaWarn').textContent = r.betaApis === false ? 'This world doesn\'t have "Beta APIs" turned on (World tab). The chat relay needs it.' : '';
   if (r.on && r.outdated) {
     $('chatBetaWarn').hidden = false;
-    $('chatBetaWarn').textContent = 'This chat relay was made by an older Server Forge (no mute support). Press Update, then restart the server.';
+    $('chatBetaWarn').textContent = 'This chat relay was made by an older HAMR (no mute support). Press Update, then restart the server.';
   }
   if (r.on && !r.contentLog) {
     $('chatBetaWarn').hidden = false;
@@ -4660,7 +4700,7 @@ async function stopAndWait(s) {
   throw new Error(`"${s.name}" didn't stop within 3 minutes.`);
 }
 
-// ---------- Server Forge updates (GitHub releases) ----------
+// ---------- HAMR updates (GitHub releases) ----------
 
 async function loadAppUpdate(force) {
   try {
@@ -4682,7 +4722,7 @@ function renderAppUpdate() {
   const canInstall = !!window.desktop?.installUpdate && state.build !== 'development';
   $('btnInstallUpdate').hidden = !(u.available && canInstall);
   if (u.available) {
-    box.appendChild(el('p', 'good-banner', `Server Forge ${u.latest} is available. You have ${u.current}.`));
+    box.appendChild(el('p', 'good-banner', `HAMR ${u.latest} is available. You have ${u.current}.`));
     if (u.notes) {
       const d = el('details', 'release-notes');
       d.append(el('summary', null, "What's new"), el('pre', null, u.notes));
@@ -4690,10 +4730,10 @@ function renderAppUpdate() {
     }
     if (!canInstall) {
       const how = state.container
-        ? 'This Server Forge runs in a container: update it by replacing the container image (TrueNAS: update the server-forge app). Game servers are saved and started again by themselves.'
+        ? 'This HAMR runs in a container: update it by replacing the container image (TrueNAS: update the server-forge app). Game servers are saved and started again by themselves.'
         : state.build === 'development'
-          ? 'This is the development panel: update the installed Server Forge instead.'
-          : 'Install it from the Server Forge app on the system it runs on, or download it from GitHub.';
+          ? 'This is the development panel: update the installed HAMR instead.'
+          : 'Install it from the HAMR app on the system it runs on, or download it from GitHub.';
       box.appendChild(el('p', 'muted small-text', how));
     }
   } else if (u.error) {
@@ -4725,14 +4765,14 @@ window.desktop?.onUpdateProgress?.((p) => {
 $('btnInstallUpdate').addEventListener('click', async () => {
   const u = state.appUpdate;
   if (!u?.available) return;
-  if (!await confirmBox(`Install Server Forge ${u.latest}?\n\nIt downloads from GitHub, then Server Forge closes and opens again by itself. Game servers keep running.`)) return;
+  if (!await confirmBox(`Install HAMR ${u.latest}?\n\nIt downloads from GitHub, then HAMR closes and opens again by itself. Game servers keep running.`)) return;
   $('btnInstallUpdate').disabled = true;
   $('updateStatus').textContent = 'Starting the download…';
   try {
     // Tell connected clients (Watcher, other browsers) this is a planned restart, not an outage.
     await api('POST', '/api/panel/restarting', { reason: 'update' }).catch(() => {});
     await window.desktop.installUpdate();
-    $('updateStatus').textContent = 'Installing… Server Forge will close and reopen.';
+    $('updateStatus').textContent = 'Installing… HAMR will close and reopen.';
   } catch (err) {
     $('updateStatus').textContent = '';
     toast(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true);
@@ -4740,7 +4780,7 @@ $('btnInstallUpdate').addEventListener('click', async () => {
   }
 });
 
-// ---------- "Server Forge was updated" (once per browser, after a version change) ----------
+// ---------- "HAMR was updated" (once per browser, after a version change) ----------
 
 const versionNewer = (a, b) => {
   const pa = a.split('.').map(Number);
@@ -4787,7 +4827,7 @@ async function showWhatsNew() {
   }
   const last = u.from;
   const r = await api('GET', `/api/changelog?version=${encodeURIComponent(current)}`).catch(() => null);
-  $('whatsNewTitle').textContent = `Server Forge was updated to ${current}`;
+  $('whatsNewTitle').textContent = `HAMR was updated to ${current}`;
   if (r?.notes) renderNotes($('whatsNewBody'), r.notes);
   else $('whatsNewBody').replaceChildren(el('p', 'muted', last ? `You were on ${last} before.` : 'See the release notes for what changed.'));
   $('whatsNewDialog').showModal();
@@ -4814,6 +4854,147 @@ async function showChannelNotice() {
 }
 $('channelNoticeClose').addEventListener('click', () => $('channelNoticeDialog').close());
 
+// ---------- link codes from before HAMR (th…/sf…): listed once after every update while any are in use ----------
+
+const legacyDate = (t) => new Date(t).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+var legacyCodes = null; // GET /api/legacy-codes, for "Needs you" and the dialog
+
+async function loadLegacyCodes() {
+  legacyCodes = await api('GET', '/api/legacy-codes').catch(() => null);
+  for (const n of document.querySelectorAll('.legacy-until')) if (legacyCodes) n.textContent = legacyDate(legacyCodes.until);
+  if (typeof renderSidePanel === 'function') renderSidePanel();
+  return legacyCodes;
+}
+
+/**
+ * The list of old codes still in use. `force` (from "Needs you") opens it any time; otherwise it opens once per version
+ * after an update (and once per version in the dev build), and only when there's something to replace.
+ */
+async function showLegacyCodes(force) {
+  if (!hasGlobal('panel.settings')) return;
+  if (!force) {
+    const u = state.updatedFrom;
+    const updated = state.build === 'development' || (u && state.version && (!u.from || versionNewer(state.version, u.from)));
+    if (!updated) return;
+    try {
+      if (localStorage.getItem('hamr-seen-legacy') === state.version) return;
+    } catch {
+      return;
+    }
+  }
+  const r = await loadLegacyCodes();
+  if (!r?.count) return;
+  if (!force) {
+    while (document.querySelector('dialog[open]')) await new Promise((res) => setTimeout(res, 500));
+    try {
+      localStorage.setItem('hamr-seen-legacy', state.version);
+    } catch {}
+  }
+  renderLegacyCodes(r);
+  if (!$('legacyDialog').open) $('legacyDialog').showModal();
+}
+
+function renderLegacyCodes(r) {
+  $('legacyUntil').textContent = legacyDate(r.until);
+  $('legacyTitle').textContent = r.count ? (r.stillAccepted ? 'Some links still use old codes' : 'Some links use old codes that have stopped working') : 'All links use HAMR codes now';
+  $('legacyLead').hidden = !r.count;
+  const body = $('legacyBody');
+  body.replaceChildren();
+  if (!r.count) return void body.appendChild(el('p', 'legacy-done', '✓ Nothing left to replace. Thanks!'));
+  const group = (title, note, rows, all) => {
+    const g = el('section', 'legacy-group');
+    const head = el('div', 'legacy-head');
+    head.append(el('h3', null, title));
+    if (all) head.appendChild(all);
+    g.append(head, el('p', 'muted small-text', note));
+    for (const row of rows) g.appendChild(row);
+    body.appendChild(g);
+  };
+  const row = (name, detail, ...buttons) => {
+    const it = el('div', 'legacy-row');
+    const text = el('div', 'legacy-text');
+    text.append(el('b', null, name), el('small', 'muted', detail));
+    it.append(text, ...buttons.filter(Boolean));
+    return it;
+  };
+  const used = (t) => (t ? `last used ${fmtAgo(t)}` : 'not used yet');
+  const button = (label, cls, onClick) => {
+    const b = el('button', `small ${cls}`, label);
+    b.type = 'button';
+    b.addEventListener('click', async () => {
+      b.disabled = true;
+      try {
+        await onClick(b);
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        b.disabled = false;
+      }
+    });
+    return b;
+  };
+  const renewNodes = async (id) => {
+    const res = await api('POST', '/api/legacy-codes/renew-nodes', id ? { id } : {});
+    for (const x of res.results.filter((y) => !y.ok)) toast(x.error, true);
+    const done = res.results.filter((y) => y.ok).length;
+    if (done) toast(`${done} link${done === 1 ? '' : 's'} updated to HAMR codes.`);
+    legacyCodes = res;
+    renderLegacyCodes(res);
+    renderSidePanel();
+  };
+  if (r.nodes.length) {
+    group(
+      'Linked systems',
+      'This panel reaches these systems with old codes. Update each one to HAMR: as soon as it runs HAMR, this panel swaps its link for a HAMR code by itself, with nothing to copy. Update link tries again straight away.',
+      r.nodes.map((n) => row(n.name, n.renewError ? `couldn’t update by itself: ${n.renewError}` : `${n.online ? 'online' : 'offline'}${n.version ? ` · version ${n.version} (needs HAMR)` : ''}`, button('Update link', 'primary', () => renewNodes(n.id)))),
+      r.nodes.length > 1 ? button('Update all', 'primary', () => renewNodes(null)) : null,
+    );
+  }
+  if (r.nodeLinks.length) {
+    group(
+      'This system’s node link',
+      'A main panel reaches this system with an old code. Once the main panel runs HAMR, it swaps this link for a HAMR code by itself and this goes away.',
+      r.nodeLinks.map((k) => row(k.name, used(k.lastUsed))),
+    );
+  }
+  if (r.apiKeys.length) {
+    group(
+      'API keys',
+      'Replace makes a new key with the same name and permissions, and the old key stops working straight away. Put the new key wherever the old one was used (a bot, script or AI app).',
+      r.apiKeys.map((k) =>
+        row(
+          k.name,
+          `${k.prefix}… · ${used(k.lastUsed)}`,
+          button('Replace', 'primary', async () => {
+            if (!(await confirmBox(`Replace the key "${k.name}"? The old key stops working now.`))) return;
+            const res = await api('POST', '/api/legacy-codes/replace-key', { id: k.id });
+            legacyCodes = res;
+            renderLegacyCodes(res);
+            renderSidePanel();
+            // The same box as a newly created key: shown once, with Copy.
+            $('newKey').value = res.key;
+            $('keyShowDialog').showModal();
+          }),
+        ),
+      ),
+    );
+  }
+  if (r.modLinks.length) {
+    group(
+      'Mod links',
+      'Players read these servers’ mods with the old SF Mod Manager. Ask them to update to HAMR Mods, which switches their saved links over by itself, or send them the new link from the Mods tab.',
+      r.modLinks.map((m) =>
+        row(m.name, used(m.lastUsed), button('Open Mods', 'ghost', async () => {
+          $('legacyDialog').close();
+          await selectServer(m.serverId);
+          document.querySelector('#tabs [data-tab="addons"]')?.click();
+        })),
+      ),
+    );
+  }
+}
+$('legacyClose').addEventListener('click', () => $('legacyDialog').close());
+
 // ---------- About / Help ----------
 
 $('btnHelp').addEventListener('click', () => {
@@ -4838,8 +5019,8 @@ $('btnUpdateFile').addEventListener('click', async () => {
   const isTavern = /server forge|tavern host|game server panel/i.test(`${info.product} ${info.description}`);
   const lines = [
     isTavern
-      ? `Install ${info.product} ${info.version || '(unknown version)'} over this Server Forge ${info.current}?`
-      : `"${info.name}" doesn't say it's a Server Forge or legacy Tavern Host installer (it says "${info.product || info.description || 'nothing'}"). Run it anyway?`,
+      ? `Install ${info.product} ${info.version || '(unknown version)'} over this HAMR ${info.current}?`
+      : `"${info.name}" doesn't say it's a HAMR or legacy Tavern Host installer (it says "${info.product || info.description || 'nothing'}"). Run it anyway?`,
   ];
   if (isTavern && info.version && info.version === info.current) lines.push('\nThat is the version you have now: it will be reinstalled.');
   // Java/Bedrock servers started by versions before the separate runner have to stop for this one update.
@@ -4849,7 +5030,7 @@ $('btnUpdateFile').addEventListener('click', async () => {
       `\nThese servers were started by the older version and must stop for this update (their worlds are saved first):\n${oldStyle.map((s) => `• ${s.name}`).join('\n') || '• (Java/Bedrock servers)'}\nStart them again after the update; from then on they keep running through updates.`,
     );
   }
-  lines.push('\nServer Forge closes and opens again by itself when the update is done.');
+  lines.push('\nHAMR closes and opens again by itself when the update is done.');
   if (!await confirmBox(lines.join('\n'))) return;
   $('btnUpdateFile').disabled = true;
   try {
@@ -4857,7 +5038,7 @@ $('btnUpdateFile').addEventListener('click', async () => {
       status.textContent = `Stopping ${s.name}…`;
       await stopAndWait(s);
     }
-    status.textContent = 'Installing… Server Forge will close and reopen.';
+    status.textContent = 'Installing… HAMR will close and reopen.';
     // Tell connected clients (Watcher, other browsers) this is a planned restart, not an outage.
     await api('POST', '/api/panel/restarting', { reason: 'update' }).catch(() => {});
     await window.desktop.runInstaller();
@@ -5369,7 +5550,7 @@ const API_DOCS = [
     ['GET', '/api/vault/summary', 'Storage at a glance for this system and every node', 'See storage'],
     ['POST', '/api/vault/call', 'Run a Tavern Vault call: {"method","args"} → {"ok","data"|"error"}. Reading (state, inventory, arrays, schedules, activity, scrubInfo, discoverArrays, validateArray, snapraidRunning) needs See storage; everything else (createPool, createVolume, addDisks, retireDisk, removeDisk, repairVolume, resizeVolume, attachPool, rename, deleteVolume, deletePool, eraseDisk, saveArray, snapraidRun, createSchedule…) needs Manage storage. Tavern Vault\'s practice mode and safety checks apply.', 'See / Manage storage'],
     ['GET', '/api/vault/events?since=', 'SnapRAID output and finish events after sequence number since', 'See storage'],
-    ['GET', '/api/nodes/{node}/vault', 'The same, for a node (through its node link; the node needs Server Forge 0.5.0+ and Tavern Vault in node mode)', 'See storage'],
+    ['GET', '/api/nodes/{node}/vault', 'The same, for a node (through its node link; the node needs HAMR 0.5.0+ and Tavern Vault in node mode)', 'See storage'],
     ['POST', '/api/nodes/{node}/vault/call', 'Run a Tavern Vault call on a node', 'See / Manage storage'],
     ['GET', '/api/nodes/{node}/vault/events?since=', 'SnapRAID output on a node', 'See storage'],
   ]],
@@ -5385,7 +5566,7 @@ const API_DOCS = [
     ['GET', '/api/alerts', 'Health warnings (low disk/RAM, stuck starts, failed backup copies, world checks…), nodes included', 'See the server (per server)'],
     ['POST', '/api/alerts/{alert}/dismiss', 'Dismiss a warning', 'See the server (per server)'],
     ['PUT', '/api/me/password', 'Change your own password: {"current","password"} (logins only, not API keys)', 'Any login'],
-    ['GET', '/api/app-update?check=1', 'New Server Forge version on GitHub: {current, latest, available, notes, url, checkedAt, error}; check=1 looks right now (otherwise the 6-hourly check)', 'Panel settings'],
+    ['GET', '/api/app-update?check=1', 'New HAMR version on GitHub: {current, latest, available, notes, url, checkedAt, error}; check=1 looks right now (otherwise the 6-hourly check)', 'Panel settings'],
   ]],
   ['Servers', [
     ['GET', '/api/servers', 'All servers you can see: status, players, version, join code, IP/port, your permissions', 'See the server'],
@@ -5407,7 +5588,7 @@ const API_DOCS = [
     ['GET', '/api/servers/{id}/ports', 'Port forwarding help: {lanIp, publicIp, forwards:[{protocol, ports, why}], problems:[{text, fix?}], notes, joinAddress}', 'See the server'],
     ['GET', '/api/servers/{id}/difficulty', 'Current difficulty and the choices for this game', 'See the server'],
     ['PUT', '/api/servers/{id}/difficulty', 'Set it: {"value":"hard"} (Minecraft: peaceful/easy/normal/hard, applied live; Valheim: casual/easy/normal/hard/hardcore/immersive/hammer, or "keep"; applies on the next start)', 'Change settings'],
-    ['DELETE', '/api/servers/{id}?files=0&backups=0', 'Remove the server from Server Forge. files=1 also sends its folder to the Recycle Bin (needs Edit & upload files too); backups=1 deletes its backups', 'Remove server'],
+    ['DELETE', '/api/servers/{id}?files=0&backups=0', 'Remove the server from HAMR. files=1 also sends its folder to the Recycle Bin (needs Edit & upload files too); backups=1 deletes its backups', 'Remove server'],
     ['POST', '/api/servers/{id}/eula', 'Accept the Minecraft EULA', 'Change settings'],
     ['PUT', '/api/server-order', 'Sidebar order: {"ids":[...]} in the new order (each listed server keeps a slot it already had; "position" in /api/servers)', 'Change settings (every listed server)'],
   ]],
@@ -5446,8 +5627,8 @@ const API_DOCS = [
     ['DELETE', '/api/servers/{id}/worlds/{folder}', 'Delete a world (Recycle Bin)', 'Edit & upload files'],
   ]],
   ['BungeeCord network', [
-    ['GET', '/api/servers/{id}/network', "A proxy's servers (config.yml), where players land first (priorities), and Server Forge's Minecraft Java servers that can be added", 'See the server'],
-    ['POST', '/api/servers/{id}/network', 'Add a server: {"serverId"?: a Server Forge server (address filled in) | "address": "host:port", "name", "first"?: true, "prepare"?: true (Paper/Spigot: bungeecord: true, online-mode=false)}', 'Edit properties & world (+ on the added server, to prepare it)'],
+    ['GET', '/api/servers/{id}/network', "A proxy's servers (config.yml), where players land first (priorities), and HAMR's Minecraft Java servers that can be added", 'See the server'],
+    ['POST', '/api/servers/{id}/network', 'Add a server: {"serverId"?: a HAMR server (address filled in) | "address": "host:port", "name", "first"?: true, "prepare"?: true (Paper/Spigot: bungeecord: true, online-mode=false)}', 'Edit properties & world (+ on the added server, to prepare it)'],
     ['DELETE', '/api/servers/{id}/network/{name}', "Remove a server from the proxy's list", 'Edit properties & world'],
     ['PUT', '/api/servers/{id}/network/default', 'Where players land first: {"name"}', 'Edit properties & world'],
   ]],
@@ -5504,13 +5685,13 @@ const API_DOCS = [
     ['POST', '/api/servers/{id}/addons/curseforge', 'Install the latest file of a CurseForge project: {"projectId"} (answers needsBrowser when the author only allows website downloads)', 'Manage mods / plugins / addons'],
     ['POST', '/api/servers/{id}/addons/hexium', 'Valheim: install from Hexium with dependencies: {"input":"https://valheim.hexium.gg/mods/Author/Mod"} or {"namespace","name","version"?}', 'Manage mods / plugins / addons'],
     ['POST', '/api/servers/{id}/addons/nexus', 'Valheim: install a Nexus Mods file: {"input":"nxm://…"} (needs the Nexus key in Integrations; a mod page address needs Premium)', 'Manage mods / plugins / addons'],
-    ['POST', '/api/servers/{id}/addons/adopt', 'Valheim: take over mods added without Server Forge (r2modman, by hand) so they can be shared: {adopted, skipped}', 'Manage mods / plugins / addons'],
+    ['POST', '/api/servers/{id}/addons/adopt', 'Valheim: take over mods added without HAMR (r2modman, by hand) so they can be shared: {adopted, skipped}', 'Manage mods / plugins / addons'],
     ['GET', '/api/servers/{id}/plugins', 'Bedrock on Endstone: its plugins (.whl/.dll). Every /addons route above also works under /plugins for them (upload, {item}/enabled, DELETE, check-updates, {item}/update, setup)', 'See the server'],
     ['GET', '/api/servers/{id}/plugins/search?q=', 'Endstone: search plugins on GitHub and PyPI: {results:[{id, name, summary, author, url, source, version?, stars?}], errors}', 'See the server'],
     ['POST', '/api/servers/{id}/plugins/found', 'Endstone: install the newest file of a search result: {"id":"pypi:endstone-essentials"} or {"id":"github:owner/repo"}', 'Manage mods / plugins / addons'],
     ['GET', '/api/servers/{id}/share', "Players' share link (Valheim, Minecraft Java, Satisfactory, Bedrock, Terraria tModLoader, Space Engineers): links, public link, what's shared (summary, with mode sync|links|info), Remote access status", 'Share mods with players'],
     ['POST', '/api/servers/{id}/share', 'Sharing on/off or a new link: {"enabled":true,"newLink":false}', 'Share mods with players'],
-    ['GET', '/api/share/{token}', "What the players' SF Mod Manager reads (Remote access port): {server, game, gameName, mode, join:{port,protocol}, note, mods…}. Minecraft Java mod servers add loader, mcVersion, loaderVersion", 'The share link token (no login)'],
+    ['GET', '/api/share/{token}', "What the players' HAMR Mods reads (Remote access port): {server, game, gameName, mode, join:{port,protocol}, note, mods…}. Minecraft Java mod servers add loader, mcVersion, loaderVersion", 'The share link token (no login)'],
     ['GET', '/api/share/{token}/file/{name}', 'Download a shared mod file (Valheim uploads, Nexus and Hexium copies; Minecraft Java mod jars players need)', 'The share link token (no login)'],
   ]],
   ['Tasks', [
@@ -5556,12 +5737,16 @@ const API_DOCS = [
     ['POST', '/api/settings/backup-copy/test', 'Test a folder: {"folder"} → free space', 'Panel settings'],
     ['POST', '/api/settings/backup-copy/sync', 'Copy every existing backup that isn\'t there yet (in the background)', 'Panel settings'],
     ['GET', '/api/nodes', 'Nodes (other systems) managed from this panel', 'Panel settings'],
-    ['GET', '/api/node-targets', 'Systems you can create servers on (nodes with Server Forge, and whether they are online)', 'Create & import servers'],
+    ['GET', '/api/node-targets', 'Systems you can create servers on (nodes with HAMR, and whether they are online)', 'Create & import servers'],
     ['GET', '/api/nodes/{node}/games', "A node's games and their settings fields (for creating a server there)", 'Create & import servers'],
     ['GET', '/api/nodes/{node}/games/{game}/versions?from={type}', 'Versions a node can install', 'Create & import servers'],
     ['POST', '/api/nodes/{node}/servers/new', 'Create a server on a node (same body as POST /api/servers/new); the answer has its id here (n~node~server)', 'Create & import servers'],
     ['POST', '/api/nodes/{node}/servers', 'Import a server folder on a node (same body as POST /api/servers)', 'Create & import servers'],
-    ['POST', '/api/nodes', 'Add a node: {"code":"thnode://…","name"?}', 'Panel settings'],
+    ['POST', '/api/nodes', 'Add a node: {"code":"hamrnode://…","name"?} (thnode:// codes from before HAMR until the legacy cutoff)', 'Panel settings'],
+    ['GET', '/api/legacy-codes', 'Link codes from before HAMR still in use: {until, stillAccepted, count, nodes[], nodeLinks[], apiKeys[], modLinks[]}', 'Panel settings'],
+    ['POST', '/api/legacy-codes/renew-nodes', 'Swap linked systems’ old node keys for HAMR keys over the link: {"id"?} (all if left out). Returns {results[], ...legacy-codes}', 'Panel settings'],
+    ['POST', '/api/legacy-codes/replace-key', 'Replace an API key from before HAMR with a new one (same name and permissions; the old key stops working): {"id"}. Returns {key, apiKey, ...legacy-codes}', 'Panel settings'],
+    ['POST', '/api/node-link/renew', 'On a node, called by its main panel with its node link key: makes a HAMR key to replace it (the old key is deleted once the new one is used). Returns {key}', 'Node link key'],
     ['PUT', '/api/nodes/{node}', 'Rename a node: {"name"}', 'Panel settings'],
     ['DELETE', '/api/nodes/{node}', 'Remove a node (its servers keep running there)', 'Panel settings'],
     ['POST', '/api/node-code', 'Make a code so another panel can manage this system (servers, and storage if Tavern Vault is in node mode): {"label"?} (on this system only; needs Remote access on)', 'Panel settings'],
@@ -5747,7 +5932,7 @@ async function loadBackups() {
   $('btnOpenBackups').hidden = !window.desktop?.openFolder;
   $('backupHint').textContent =
     d.game === 'bedrock'
-      ? 'Backups are safe while the server runs: Server Forge pauses saving, copies the world, then lets it save again. Players can keep playing.'
+      ? 'Backups are safe while the server runs: HAMR pauses saving, copies the world, then lets it save again. Players can keep playing.'
       : 'Backs up the world and the admin/ban/allow lists. Taken as-is while running.';
   $('bkEvery').value = d.backupSchedule.everyHours;
   $('bkKeep').value = d.backupSchedule.keep;
@@ -6113,7 +6298,7 @@ async function loadAddons() {
   $('addonByIdForm').hidden = !addonState.canAddById;
   renderWorkshop();
   $('addonByIdInput').placeholder = addonState.byIdPlaceholder ?? 'Steam Workshop link or ID, e.g. https://steamcommunity.com/sharedfiles/filedetails/?id=123456789';
-  $('addonAddHelp').innerHTML = L.dropHelp; // fixed text from Server Forge itself
+  $('addonAddHelp').innerHTML = L.dropHelp; // fixed text from HAMR itself
   // Bedrock also takes unpacked pack folders.
   $('addonDrop').querySelector('span').innerHTML = addonState.folders
     ? `Drop ${L.plural} or unpacked pack folders here, or <u>choose files</u> · <u id="addonPickFolder">choose a folder</u>`
@@ -6147,7 +6332,7 @@ async function loadAddons() {
   renderAddons();
 }
 
-// Addon sites. In the desktop app they open in Server Forge's own browser window, and addons downloaded there install
+// Addon sites. In the desktop app they open in HAMR's own browser window, and addons downloaded there install
 // on this server by themselves. In a normal browser they open in a new tab; download, then drop the file above.
 function renderAddonSites() {
   const box = $('addonSites');
@@ -6157,8 +6342,8 @@ function renderAddonSites() {
   const L = addonState.labels;
   const files = addonState.accept.split(',').join(' / ');
   $('addonSitesHelp').textContent = inApp
-    ? `Opens the site in a Server Forge window. Download any ${L.noun} (${files}) there and it's installed on "${state.detail.name}" automatically.${state.detail.game === 'hytale' ? ' Check the mod page for Hytale version compatibility and required dependencies.' : state.detail.game === 'beammp' ? ' Players need the same BeamNG.drive version the mod was made for.' : " A warning is shown if it doesn't match this server's version."}`
-    : `Opens the site in a new tab. Download a ${L.noun} there, then drop the file in the box above. (In the Server Forge desktop app, downloads install by themselves.)`;
+    ? `Opens the site in a HAMR window. Download any ${L.noun} (${files}) there and it's installed on "${state.detail.name}" automatically.${state.detail.game === 'hytale' ? ' Check the mod page for Hytale version compatibility and required dependencies.' : state.detail.game === 'beammp' ? ' Players need the same BeamNG.drive version the mod was made for.' : " A warning is shown if it doesn't match this server's version."}`
+    : `Opens the site in a new tab. Download a ${L.noun} there, then drop the file in the box above. (In the HAMR desktop app, downloads install by themselves.)`;
   for (const link of addonState.links) {
     const btn = el('button', 'site-btn');
     btn.append(el('b', null, link.label));
@@ -6232,7 +6417,7 @@ function renderAddonStatus() {
 
 let addonUpdates = {};
 
-/** The Mods tab's Steam Workshop section: sign-in (where Server Forge does the downloading) and browsing. */
+/** The Mods tab's Steam Workshop section: sign-in (where HAMR does the downloading) and browsing. */
 function renderWorkshop() {
   const w = addonState.workshop;
   $('addonWorkshop').hidden = !w || !!addonState.moddingOff;
@@ -6242,14 +6427,14 @@ function renderWorkshop() {
   $('addonByIdForm').hidden = !addonState.canAddById || !ready;
   $('btnBrowseWorkshop').hidden = !ready;
   $('steamLoginForm').hidden = ready || !w.canSignIn;
-  // No SteamCMD window where Server Forge runs (the container): the password and code are typed here instead.
+  // No SteamCMD window where HAMR runs (the container): the password and code are typed here instead.
   $('steamLoginPass').hidden = $('steamLoginCode').hidden = !w.signInHere;
   $('btnSteamConfirm').hidden = ready || !steamLoginPending;
   $('btnSteamSignOut').hidden = !w.needsLogin || !w.account || !w.canSignIn;
   const how = inApp ? 'Browse, open a mod, and press the blue Install button on its page, or paste its link below.' : 'Browse, open a mod, copy its link and paste it below.';
   if (!w.needsLogin) $('addonWorkshopStatus').textContent = `${how} No Steam sign-in is needed: this game's server downloads its own mods.`;
   else if (w.account) $('addonWorkshopStatus').textContent = `Signed in on this server's PC as ${w.account}. ${how}`;
-  else if (steamLoginPending) $('addonWorkshopStatus').textContent = "A SteamCMD window opened on this server's PC. Type your password and Steam Guard code there (Server Forge never sees them), then close it and press I've signed in.";
+  else if (steamLoginPending) $('addonWorkshopStatus').textContent = "A SteamCMD window opened on this server's PC. Type your password and Steam Guard code there (HAMR never sees them), then close it and press I've signed in.";
   else if (w.canSignIn && w.signInHere) $('addonWorkshopStatus').textContent = "Downloading Workshop mods needs a Steam account that owns this game. Your password goes straight to Steam's SteamCMD and isn't saved. If your Steam app asks you to approve the sign-in, approve it there.";
   else if (w.canSignIn) $('addonWorkshopStatus').textContent = "Downloading Workshop mods needs a Steam account that owns this game. You sign in on this server's PC, in SteamCMD's own window.";
   else $('addonWorkshopStatus').textContent = "Downloading Workshop mods needs a Steam account that owns this game. Only the owner can sign in.";
@@ -6445,7 +6630,7 @@ $('addonCheckUpdates').addEventListener('click', async () => {
   }
 });
 
-// Sharing with players' SF Mod Manager (Valheim).
+// Sharing with players' HAMR Mods (Valheim).
 async function loadShare() {
   let info;
   try {
@@ -6458,10 +6643,10 @@ async function loadShare() {
 
 /** How many mods players get, and which ones they don't (with the reason and, where there is one, the fix). */
 const SHARE_INTRO = {
-  sync: 'Players install <b>SF Mod Manager</b>, paste this link once, and their game gets the same mods as this server: new mods are added, updated mods are updated and removed mods are removed (their own extra mods are left alone). "Server only" mods aren\'t shared.',
-  java: 'Players install <b>SF Mod Manager</b> and paste this link once. It sets up the same mod loader in their Minecraft launcher (a separate profile, so their other worlds and mods are untouched) and keeps its mods the same as this server\'s. "Server only" mods aren\'t shared.',
-  links: 'Players install <b>SF Mod Manager</b> and paste this link once. It shows this server\'s mods with versions, and each one opens in <b>Satisfactory Mod Manager</b> to install, so players don\'t have to hunt for them.',
-  info: "This game downloads what it needs by itself when a player joins. The link gives players this server's join details in <b>SF Mod Manager</b>, next to their other servers.",
+  sync: 'Players install <b>HAMR Mods</b>, paste this link once, and their game gets the same mods as this server: new mods are added, updated mods are updated and removed mods are removed (their own extra mods are left alone). "Server only" mods aren\'t shared.',
+  java: 'Players install <b>HAMR Mods</b> and paste this link once. It sets up the same mod loader in their Minecraft launcher (a separate profile, so their other worlds and mods are untouched) and keeps its mods the same as this server\'s. "Server only" mods aren\'t shared.',
+  links: 'Players install <b>HAMR Mods</b> and paste this link once. It shows this server\'s mods with versions, and each one opens in <b>Satisfactory Mod Manager</b> to install, so players don\'t have to hunt for them.',
+  info: "This game downloads what it needs by itself when a player joins. The link gives players this server's join details in <b>HAMR Mods</b>, next to their other servers.",
 };
 
 function renderShareSummary(body, s) {
@@ -6474,11 +6659,11 @@ function renderShareSummary(body, s) {
     return;
   }
   body.appendChild(el('p', s.shared ? 'ok-text' : 'warn-text', s.vanilla ? 'A vanilla profile is active: players get no mods (their app removes the ones it added).' : s.shared ? `Players get ${s.shared} mod${s.shared === 1 ? '' : 's'}.` : 'Players get no mods yet: nothing on this server can be shared.'));
-  if (s.settings) body.appendChild(el('p', 'muted small-text', `Players also get ${s.settings} mod setting${s.settings === 1 ? '' : 's'} (chosen with "To players" in a mod's Settings). Needs SF Mod Manager 0.5.1 or newer.`));
-  if (s.loader && !s.loaderVersion) body.appendChild(el('p', 'warn-banner', "Server Forge doesn't know which loader version this server runs (it wasn't installed by Server Forge). Players' app syncs the mods but can't set the loader up, so players install it themselves."));
+  if (s.settings) body.appendChild(el('p', 'muted small-text', `Players also get ${s.settings} mod setting${s.settings === 1 ? '' : 's'} (chosen with "To players" in a mod's Settings). Needs HAMR Mods 0.5.1 or newer.`));
+  if (s.loader && !s.loaderVersion) body.appendChild(el('p', 'warn-banner', "HAMR doesn't know which loader version this server runs (it wasn't installed by HAMR). Players' app syncs the mods but can't set the loader up, so players install it themselves."));
   if (s.manual?.length) {
     const box = el('div', 'warn-banner');
-    box.appendChild(el('p', null, `${s.manual.length} mod${s.manual.length === 1 ? ' was' : 's were'} added outside Server Forge (by r2modman, another mod manager or by hand), so ${s.manual.length === 1 ? "it isn't" : "they aren't"} shared: ${names(s.manual)}. Server Forge can take ${s.manual.length === 1 ? 'it' : 'them'} over if ${s.manual.length === 1 ? "it's" : "they're"} on Thunderstore or Hexium.`));
+    box.appendChild(el('p', null, `${s.manual.length} mod${s.manual.length === 1 ? ' was' : 's were'} added outside HAMR (by r2modman, another mod manager or by hand), so ${s.manual.length === 1 ? "it isn't" : "they aren't"} shared: ${names(s.manual)}. HAMR can take ${s.manual.length === 1 ? 'it' : 'them'} over if ${s.manual.length === 1 ? "it's" : "they're"} on Thunderstore or Hexium.`));
     if (hasPerm('addons.manage')) {
       const btn = el('button', 'primary small', 'Take them over');
       btn.addEventListener('click', async () => {
@@ -6521,7 +6706,7 @@ function renderShare(info) {
         'p',
         null,
         !info.remote.enabled
-          ? `Players' SF Mod Manager connects to this system through Remote access (HTTPS, port ${info.remote.port}), which is off. Turn it on to get the link.`
+          ? `Players' HAMR Mods connects to this system through Remote access (HTTPS, port ${info.remote.port}), which is off. Turn it on to get the link.`
           : `Remote access is switched on but isn't running on port ${info.remote.port} (another program may be using the port). Check Settings → Remote access.`,
       ),
     );
@@ -6535,7 +6720,7 @@ function renderShare(info) {
           const r = await api('PUT', '/api/settings/remote', { enabled: true });
           if (!r.listening) throw new Error(r.error || `Remote access didn't start on port ${r.port}.`);
           // Windows asks for permission to add the firewall rule; the link works on this network either way once allowed.
-          await api('POST', '/api/settings/remote/firewall').catch(() => toast('Allow Server Forge through the Windows Firewall (Settings → Remote access) so other systems can connect.', true));
+          await api('POST', '/api/settings/remote/firewall').catch(() => toast('Allow HAMR through the Windows Firewall (Settings → Remote access) so other systems can connect.', true));
           toast(`Remote access is on (port ${r.port}). For players outside your network, forward TCP ${r.port} on your router.`);
         } catch (err) {
           toast(err.message, true);
@@ -6661,7 +6846,7 @@ function renderOtherSettingsFiles(list) {
   const box = el('div', 'settings-files');
   if (others.length) {
     box.appendChild(el('h4', null, 'Other mod settings files'));
-    box.appendChild(el('p', 'muted small-text', "Settings files Server Forge couldn't match to a mod above (mods added by hand, or files left by removed mods)."));
+    box.appendChild(el('p', 'muted small-text', "Settings files HAMR couldn't match to a mod above (mods added by hand, or files left by removed mods)."));
     const row = el('div', 'settings-file-list');
     for (const f of others) {
       const b = el('button', 'small', `${f.plugin ?? f.file}${f.shared ? ` · ${f.shared} to players` : ''}`);
@@ -6676,7 +6861,7 @@ function renderOtherSettingsFiles(list) {
 }
 
 // ---------- mod settings (Valheim: BepInEx config files) ----------
-// Each setting can be sent to players: their SF Mod Manager writes the server's value into their own copy of
+// Each setting can be sent to players: their HAMR Mods writes the server's value into their own copy of
 // the file when it syncs. Needed for player-side settings, such as Server devcommands' automatic god mode for admins.
 
 let msState = null; // { server, data, edits: Map(id -> value), shared: Set(id) }
@@ -6803,7 +6988,7 @@ function renderModSettings() {
       }),
     );
     const share = el('label', 'toggle ms-share');
-    share.title = "Players' SF Mod Manager sets this to the server's value in their own game every time it syncs.";
+    share.title = "Players' HAMR Mods sets this to the server's value in their own game every time it syncs.";
     const cb = el('input');
     cb.type = 'checkbox';
     cb.checked = msState.shared.has(id);
@@ -7056,7 +7241,7 @@ function addonRow(p, compact = false) {
     // Bedrock: link to a CurseForge project (so updates can be found), or remove the link.
     if (state.detail.game === 'bedrock' && addonKind === 'addons' && !compact) {
       const link = el('button', 'small ghost', p.curseforge ? 'Unlink' : 'Link to CurseForge…');
-      link.title = p.curseforge ? `Stop checking ${p.curseforge.name} on CurseForge for updates` : 'Find this addon on CurseForge so Server Forge can update it';
+      link.title = p.curseforge ? `Stop checking ${p.curseforge.name} on CurseForge for updates` : 'Find this addon on CurseForge so HAMR can update it';
       link.addEventListener('click', () => (p.curseforge ? unlinkCurseforge(p, packUrl) : linkCurseforge(p, packUrl)));
       actions.appendChild(link);
     }
@@ -7161,7 +7346,7 @@ function addonRow(p, compact = false) {
     }
     actions.append(rm);
   } else if (hasPerm('addons.manage') && p.readOnly) {
-    // Added by hand outside Server Forge: can only be removed.
+    // Added by hand outside HAMR: can only be removed.
     const rm = el('button', 'small red ghost', 'Remove');
     rm.addEventListener('click', async () => {
       if (!await confirmBox(`Remove "${p.name}" from BepInEx/plugins?`)) return;
@@ -7531,224 +7716,678 @@ $('btnRemoveCfKey').addEventListener('click', async () => {
   }
 });
 
-// ---------- colour theme (hue picker, bottom-left) ----------
+// ---------- the shell (VAYTA's layout): Fleet home, side panel, Find (Ctrl+K), top-bar totals ----------
+// `var`, not `let`: renderSidebar can run before this part of the file has been evaluated.
+// Pop out: this same page opened with ?sidepanel shows only the side panel, in its own small window (see below).
+const SP_POPOUT = new URLSearchParams(location.search).has('sidepanel');
+if (SP_POPOUT) document.documentElement.classList.add('sp-popout');
+var spHidden = !SP_POPOUT && localStorage.getItem('sf-side-panel') === 'hidden';
+var spPopped = false; // the main window's panel is open in its own window
+var spPlayers = null; // { id, data, at }: the open server's players, for the Live panel
+var spLoading = false;
+var findIdx = 0;
 
-const DEFAULT_HUE = 214; // vibrant blue
-const LOGO_HUE = 214; // the logo is drawn in the default blue; recolouring turns it by the difference from this
-const PRESET_HUES = [214, 32, 0, 50, 95, 145, 185, 265, 300, 330];
-let logoImage = null;
+const byPosition = (a, b) => (a.position ?? 0) - (b.position ?? 0);
+const isUp = (s) => s.status === 'running';
+const playersOn = (s) => (isUp(s) ? s.live?.playerCount ?? 0 : 0);
 
-function loadHue() {
-  try {
-    const v = Number(localStorage.getItem('th-hue'));
-    return Number.isFinite(v) && localStorage.getItem('th-hue') !== null ? v : DEFAULT_HUE;
-  } catch {
-    return DEFAULT_HUE;
+/** Every system with its (not archived) servers, this one first: the same grouping as the sidebar. */
+function fleetSystems() {
+  const by = new Map();
+  for (const s of state.servers.values()) {
+    if (s.archivedAt) continue;
+    const nk = nodeKey(s);
+    if (!by.has(nk)) by.set(nk, { id: nk, name: s.node?.name ?? 'This System', servers: [] });
+    by.get(nk).servers.push(s);
+  }
+  for (const [id, st] of Object.entries(systemStats?.nodes ?? {})) if (st && !by.has(id)) by.set(id, { id, name: st.name, servers: [] });
+  for (const x of by.values()) x.servers.sort(byPosition);
+  return [...by.values()].sort((a, b) => (a.id === 'local' ? -1 : b.id === 'local' ? 1 : a.name.localeCompare(b.name)));
+}
+
+function renderShell() {
+  if (!state.user) return;
+  renderTopTotals();
+  if (!$('emptyState').hidden) renderFleet();
+  renderSidePanel();
+}
+
+/** The two rings in the top bar: servers up, players online. */
+function renderTopTotals() {
+  const all = [...state.servers.values()].filter((s) => !s.archivedAt);
+  const box = $('topRings');
+  box.hidden = !all.length;
+  if (!all.length) return;
+  const up = all.filter(isUp).length;
+  const players = all.reduce((n, s) => n + playersOn(s), 0);
+  const slots = all.filter(isUp).reduce((n, s) => n + (s.connection?.maxPlayers ?? 0), 0);
+  const ring = (frac, label, value, title) => {
+    const item = el('span', 'ring-item');
+    item.title = title;
+    item.innerHTML = `<svg viewBox="0 0 36 36" class="ring" aria-hidden="true"><circle class="rt" cx="18" cy="18" r="15"/><circle class="rv" cx="18" cy="18" r="15" stroke-dasharray="94.25" stroke-dashoffset="${(94.25 * (1 - Math.max(0, Math.min(1, frac)))).toFixed(1)}"/></svg>`;
+    const text = el('span', 'ring-text');
+    text.append(el('small', null, label), el('b', null, value));
+    item.appendChild(text);
+    return item;
+  };
+  box.replaceChildren(
+    ring(up / all.length, 'Servers', `${up} / ${all.length} up`, `${up} of your ${all.length} servers are running`),
+    ring(slots ? players / slots : players ? 1 : 0, 'Players', `${players} online`, `${players} players online across every server`),
+  );
+}
+
+/** Fleet home: this panel at the top (the trunk), every system branching off it with its CPU/RAM and servers.
+ *  Drag a server onto another system to move it there (opens the Move dialog with that system chosen). */
+var fleetDrag = null; // the server being dragged
+function renderFleet() {
+  const systems = fleetSystems();
+  const total = systems.reduce((n, x) => n + x.servers.length, 0);
+  const up = systems.reduce((n, x) => n + x.servers.filter(isUp).length, 0);
+  const multi = systems.length > 1 || (systems.length === 1 && systems[0].id !== 'local');
+  const offline = systems.filter((x) => x.servers.some((s) => s.nodeOffline)).length;
+  const hub = $('fleetHub');
+  const title = el('div', 'fleet-hub-title');
+  const logo = el('img');
+  logo.alt = '';
+  logo.src = $('brandLogo').src;
+  title.append(logo, el('span', null, multi ? `This PC · ${state.panel?.role === 'master' ? 'master' : 'main panel'}` : state.panel?.name ?? 'HAMR'));
+  hub.replaceChildren(
+    title,
+    el('div', 'muted small-text', multi ? `${systems.length - (systems.some((x) => x.id === 'local') ? 1 : 0)} systems linked · ${offline ? `${offline} offline` : 'all online'}` : `${up} of ${total} server${total === 1 ? '' : 's'} running`),
+  );
+  $('fleetEmpty').hidden = total > 0;
+  $('emptyState').classList.toggle('single', !multi);
+  const grid = $('fleetSystems');
+  grid.style.setProperty('--cols', String(Math.min(4, Math.max(1, systems.length))));
+  grid.replaceChildren();
+  for (const sys of systems) {
+    const card = el('section', 'fleet-sys');
+    const off = sys.servers.some((s) => s.nodeOffline);
+    const head = el('div', 'fleet-sys-head');
+    head.append(el('span', `node-dot${off ? ' off' : ''}`), el('b', null, sys.name), el('small', 'muted', off ? 'offline' : sys.id === 'local' ? 'this PC' : `${sys.servers.filter(isUp).length} / ${sys.servers.length} up`));
+    card.appendChild(head);
+    const res = el('div', 'node-res');
+    res.dataset.node = sys.id;
+    fillSystemStats(res, sys.id === 'local' ? systemStats?.local : systemStats?.nodes?.[sys.id]);
+    card.appendChild(res);
+    for (const s of sys.servers) {
+      const t = el('button', `fleet-srv s-${s.status}`);
+      t.type = 'button';
+      t.title = `${s.name} · ${s.gameName} · ${STATUS_LABEL[s.status] ?? s.status}`;
+      t.append(serverIcon(s, 'srv-icon chip'), el('span', 'fleet-srv-name', s.name), el('small', 'muted', isUp(s) ? String(playersOn(s)) : s.status === 'stopped' ? '' : STATUS_LABEL[s.status] ?? ''), el('span', 'srv-st'));
+      t.addEventListener('click', () => selectServer(s.id));
+      if (hasGlobal('servers.create') && moveTargets(s).length && !s.nodeOffline) {
+        t.draggable = true;
+        t.addEventListener('dragstart', (e) => {
+          fleetDrag = s;
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', s.id);
+          requestAnimationFrame(() => grid.classList.add('dragging'));
+          for (const c of grid.querySelectorAll('.fleet-sys')) c.classList.toggle('can-drop', moveTargets(s).some((x) => x.id === c.dataset.sys));
+        });
+        t.addEventListener('dragend', () => {
+          fleetDrag = null;
+          grid.classList.remove('dragging');
+          for (const c of grid.querySelectorAll('.fleet-sys')) c.classList.remove('can-drop', 'over');
+        });
+      }
+      card.appendChild(t);
+    }
+    card.dataset.sys = sys.id;
+    const drop = el('div', 'fleet-drop', '⇄ Drop a server here to move it');
+    card.appendChild(drop);
+    card.addEventListener('dragover', (e) => {
+      if (!card.classList.contains('can-drop')) return;
+      e.preventDefault();
+      card.classList.add('over');
+    });
+    card.addEventListener('dragleave', (e) => !card.contains(e.relatedTarget) && card.classList.remove('over'));
+    card.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const s = fleetDrag;
+      card.classList.remove('over');
+      if (!s || !card.classList.contains('can-drop')) return;
+      await selectServer(s.id);
+      $('btnMove').click();
+      $('moveTarget').value = sys.id;
+    });
+    if (!sys.servers.length) card.appendChild(el('p', 'muted small-text', 'No servers here yet.'));
+    grid.appendChild(card);
   }
 }
 
-// ---------- live icon: the four drive bays in the logo show the first four servers' status ----------
+function showFleet() {
+  hideStorage();
+  state.selected = null;
+  history.replaceState(null, '', location.pathname + location.search);
+  $('serverView').hidden = true;
+  $('settingsView').hidden = true;
+  $('aiView').hidden = true;
+  $('emptyState').hidden = false;
+  renderSidebar();
+}
+$('btnFleet').addEventListener('click', showFleet);
 
-let logoSvg = null;
+/** The side panel: "Live" (players) on a server, "Needs you" on the fleet home. Not shown with Settings, AI or Storage. */
+function renderSidePanel() {
+  const app = $('viewApp');
+  const onServer = !!state.selected && !$('serverView').hidden;
+  const elsewhere = !$('settingsView').hidden || !$('aiView').hidden || !$('storageView').hidden;
+  app.classList.toggle('sp-off', elsewhere);
+  const folded = spHidden || spPopped;
+  app.classList.toggle('sp-hidden', folded);
+  $('btnSpShow').hidden = !folded || elsewhere;
+  if (!SP_POPOUT) spChannel?.postMessage({ selected: onServer ? state.selected : null });
+  const title = onServer ? 'Live' : 'Needs you';
+  $('spTitle').textContent = title;
+  $('spShowLabel').textContent = title;
+  // Which place you're in, lit in the top bar.
+  $('btnFleet').classList.toggle('on', !$('emptyState').hidden);
+  $('btnSettings').classList.toggle('on', !$('settingsView').hidden);
+  $('btnAi').classList.toggle('on', !$('aiView').hidden);
+  // A count on Fleet for what needs you, and a dot on Updates while an update is ready.
+  const n = state.user ? needsYouItems().length : 0;
+  let badge = $('btnFleet').querySelector('.tt-badge');
+  if (!badge) $('btnFleet').appendChild((badge = el('i', 'tt-badge')));
+  badge.textContent = n > 99 ? '99+' : String(n);
+  badge.hidden = !n;
+  $('btnUpdates').classList.toggle('has-dot', !$('btnAppUpdate').hidden);
+  if (folded || elsewhere) return;
+  const body = $('spBody');
+  body.replaceChildren();
+  if (onServer) renderLivePanel(body);
+  else renderNeedsYou(body);
+}
+
+/** What needs you, most urgent first: [level, title, detail, action label, action]. */
+function needsYouItems() {
+  const items = [];
+  for (const sys of fleetSystems()) if (sys.servers.some((s) => s.nodeOffline)) items.push(['error', `${sys.name} is offline`, "This panel can't reach that system. Its servers keep running if the system is up."]);
+  for (const s of [...state.servers.values()].filter((x) => x.status === 'crashed' && !x.archivedAt)) items.push(['error', `${s.name} crashed`, s.lastError ?? null, 'Open server', () => selectServer(s.id)]);
+  for (const a of alerts.filter((x) => !x.dismissed && !(x.serverId && state.servers.get(x.serverId)?.status === 'crashed'))) {
+    const go = a.serverId && state.servers.has(a.serverId);
+    items.push([a.level === 'error' ? 'error' : 'warn', a.title, a.detail, go ? 'Open server' : null, () => selectServer(a.serverId)]);
+  }
+  if (!$('btnAppUpdate').hidden) items.push(['info', 'An update for this panel is ready', $('btnAppUpdate').title, 'See the update', () => $('btnAppUpdate').click()]);
+  if (legacyCodes?.count) {
+    items.push([
+      legacyCodes.stillAccepted ? 'warn' : 'error',
+      `${legacyCodes.count} link${legacyCodes.count === 1 ? '' : 's'} still use${legacyCodes.count === 1 ? 's' : ''} old codes`,
+      legacyCodes.stillAccepted ? `Codes from before HAMR stop working on ${legacyDate(legacyCodes.until)}.` : `Codes from before HAMR stopped working on ${legacyDate(legacyCodes.until)}.`,
+      'Replace them',
+      () => showLegacyCodes(true),
+    ]);
+  }
+  return items;
+}
+
+function renderNeedsYou(body) {
+  const items = needsYouItems();
+  for (const [level, title, detail, action, onAction] of items) {
+    const it = el('div', `sp-item ${level}`);
+    it.append(el('b', null, title));
+    if (detail) it.append(el('div', 'small-text', detail));
+    if (action) {
+      const b = el('button', 'small ghost', action);
+      b.addEventListener('click', onAction);
+      it.appendChild(b);
+    }
+    body.appendChild(it);
+  }
+  const all = [...state.servers.values()].filter((x) => !x.archivedAt);
+  const day = Date.now() - 86_400_000;
+  const started = all.filter((x) => (uptimeSince(x) ?? 0) > day).length;
+  const card = el('div', 'sp-card sp-last');
+  card.appendChild(el('div', 'sp-h', 'Right now'));
+  const feed = el('div', 'sp-feed');
+  const ev = (ic, text) => {
+    const row = el('div', 'sp-ev');
+    row.append(el('span', 'sp-ev-ic', ic), el('span', 'sp-ev-text', text));
+    feed.appendChild(row);
+  };
+  ev('▶', `${all.filter(isUp).length} of ${all.length} servers running${started ? ` · ${started} started in the last 24 h` : ''}`);
+  ev('☺', `${all.reduce((n, x) => n + playersOn(x), 0)} players online`);
+  ev('⇄', `${fleetSystems().length} system${fleetSystems().length === 1 ? '' : 's'}`);
+  card.appendChild(feed);
+  if (!items.length) {
+    const ok = el('div', 'sp-ok');
+    ok.append(el('b', null, 'All good'), el('div', 'muted small-text', 'Nothing needs you right now. Crashes, offline systems, health warnings and updates show up here.'));
+    body.appendChild(ok);
+  }
+  body.appendChild(card);
+}
+
+var spTab = 'players';
+var spChat = null; // { id, messages, at }
+
+/** "Live" for the open server: Players / Chat / Events tabs, then today's notable events. */
+function renderLivePanel(body) {
+  const d = state.detail;
+  if (!d) return;
+  const tabs = el('div', 'sp-tabs');
+  const tabList = [['players', 'Players'], ...(d.hasChat ? [['chat', 'Chat']] : []), ['events', 'Events']];
+  if (!tabList.some(([k]) => k === spTab)) spTab = 'players';
+  for (const [k, label] of tabList) {
+    const b = el('button', `small${spTab === k ? ' on' : ''}`, label);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      spTab = k;
+      renderSidePanel();
+    });
+    tabs.appendChild(b);
+  }
+  body.appendChild(tabs);
+  if (spTab === 'players') livePlayers(body, d);
+  else if (spTab === 'chat') liveChat(body, d);
+  else liveEvents(body, d, 12);
+  if (spTab !== 'events') {
+    const card = el('div', 'sp-card');
+    card.appendChild(el('div', 'sp-h', 'Today'));
+    liveEvents(card, d, 4);
+    body.appendChild(card);
+  }
+}
+
+function livePlayers(body, d) {
+  if (!isUp(d)) return void body.appendChild(el('p', 'muted small-text', d.status === 'starting' ? 'Starting… players show here once it’s up.' : 'Players show here while the server runs.'));
+  const data = spPlayers?.id === d.id ? spPlayers.data : null;
+  const online = data ? data.players.filter((p) => p.online) : null;
+  const list = el('div', 'sp-players');
+  if (!online) list.appendChild(el('p', 'muted small-text', 'Loading…'));
+  else if (!online.length) list.appendChild(el('p', 'muted small-text', 'Nobody is on right now.'));
+  for (const p of online ?? []) {
+    const row = el('div', 'sp-player');
+    row.append(el('span', 'sp-on'), el('span', 'sp-name', p.name), el('span', 'muted small-text', p.joinedAt ? duration(Date.now() - p.joinedAt) : ''));
+    list.appendChild(row);
+  }
+  body.appendChild(list);
+  if (!data || Date.now() - spPlayers.at > 8000) loadSpPlayers(d.id);
+}
+
+function liveChat(body, d) {
+  const data = spChat?.id === d.id ? spChat : null;
+  const list = el('div', 'sp-chat');
+  if (!data) list.appendChild(el('p', 'muted small-text', 'Loading…'));
+  else if (!data.messages.length) list.appendChild(el('p', 'muted small-text', 'No chat yet.'));
+  for (const m of (data?.messages ?? []).slice(-14)) {
+    const row = el('div', 'sp-msg');
+    row.append(el('b', null, m.name ?? ''), el('span', null, String(m.text ?? '').replace(/§./g, '')));
+    list.appendChild(row);
+  }
+  body.appendChild(list);
+  const all = el('button', 'small ghost', 'Open chat ›');
+  all.addEventListener('click', () => setTab('chat'));
+  body.appendChild(all);
+  if (!data || Date.now() - data.at > 8000) {
+    api('GET', `/api/servers/${d.id}/chat?limit=30`)
+      .then((r) => (spChat = { id: d.id, messages: r.messages ?? [], at: Date.now() }))
+      .catch(() => (spChat = { id: d.id, messages: [], at: Date.now() }))
+      .then(() => state.selected === d.id && spTab === 'chat' && renderSidePanel());
+  }
+}
+
+/** Notable lines from the server's log: joins, backups, warnings and the panel's own notes, newest first. */
+function liveEvents(box, d, max) {
+  const icon = { join: '☺', backup: '⟲', panel: '◈', install: '⇩', warn: '⚠' };
+  const lines = (d.console ?? []).filter((l) => icon[lineClass(l)]).slice(-max).reverse();
+  if (!lines.length) return void box.appendChild(el('p', 'muted small-text', 'Nothing to report yet.'));
+  const feed = el('div', 'sp-feed');
+  for (const l of lines) {
+    const row = el('div', `sp-ev ${lineClass(l)}`);
+    row.append(el('span', 'sp-ev-ic', icon[lineClass(l)]), el('span', 'sp-ev-text', l.replace(/^\[(panel|install|backup|restore)\]\s*/, '')));
+    feed.appendChild(row);
+  }
+  box.appendChild(feed);
+}
+
+async function loadSpPlayers(id) {
+  if (spLoading) return;
+  spLoading = true;
+  try {
+    spPlayers = { id, data: await api('GET', `/api/servers/${id}/players`), at: Date.now() };
+  } catch {
+    spPlayers = { id, data: { players: [] }, at: Date.now() };
+  } finally {
+    spLoading = false;
+  }
+  if (state.selected === id) renderSidePanel();
+}
+setInterval(() => {
+  if (!document.hidden && !spHidden && state.selected && state.detail && isUp(state.detail) && !$('serverView').hidden) loadSpPlayers(state.selected);
+}, 10000);
+
+$('btnSpHide').addEventListener('click', () => {
+  spHidden = true;
+  localStorage.setItem('sf-side-panel', 'hidden');
+  renderSidePanel();
+});
+$('btnSpShow').addEventListener('click', () => {
+  spHidden = false;
+  localStorage.removeItem('sf-side-panel');
+  // Showing it here again closes the popped-out copy.
+  if (spPopped) spChannel?.postMessage({ close: true });
+  spPopped = false;
+  renderSidePanel();
+});
+// The popped-out panel follows the main window over a BroadcastChannel: the main window says which server is open (or
+// none: Fleet), and the pop-out says when it opens and closes.
+var spChannel = 'BroadcastChannel' in window ? new BroadcastChannel('hamr-side-panel') : null;
+$('btnSpPop').hidden = SP_POPOUT || !spChannel;
+$('btnSpPop').addEventListener('click', () => {
+  const w = window.open(`/?sidepanel=1${state.selected && !$('serverView').hidden ? `#${state.selected}` : ''}`, 'hamr-side-panel', 'popup,width=380,height=780');
+  if (!w) return void toast('Couldn’t open a new window. Allow pop-ups for this page and try again.', 'error');
+  spPopped = true;
+  renderSidePanel();
+});
+spChannel?.addEventListener('message', (e) => {
+  const m = e.data ?? {};
+  if (SP_POPOUT) {
+    if (m.close) return void window.close();
+    if (!('selected' in m) || m.selected === state.selected) return;
+    if (m.selected) selectServer(m.selected).catch(() => {});
+    else showFleet();
+    return;
+  }
+  if (m.hello && !spPopped) {
+    spPopped = true;
+    renderSidePanel();
+  } else if (m.closed && spPopped) {
+    spPopped = false;
+    renderSidePanel();
+  }
+});
+if (SP_POPOUT) {
+  spChannel?.postMessage({ hello: true });
+  addEventListener('pagehide', () => spChannel?.postMessage({ closed: true }));
+}
+// Views are switched in many places; follow the five main ones here instead of touching each place. Only act when one
+// really changed (setting `hidden` to the value it already has still reports a change).
+const MAIN_VIEWS = ['emptyState', 'serverView', 'settingsView', 'aiView', 'storageView'];
+var viewsSeen = '';
+const viewWatch = new MutationObserver(() => {
+  const now = MAIN_VIEWS.map((v) => +$(v).hidden).join('');
+  if (now === viewsSeen) return;
+  viewsSeen = now;
+  if (!$('emptyState').hidden) renderFleet();
+  renderSidePanel();
+});
+for (const v of MAIN_VIEWS) viewWatch.observe($(v), { attributes: true, attributeFilter: ['hidden'] });
+// The update button is shown and hidden elsewhere; follow it for the Updates dot and the Needs you list.
+new MutationObserver(() => renderSidePanel()).observe($('btnAppUpdate'), { attributes: true, attributeFilter: ['hidden'] });
+
+// ---------- Find (Ctrl+K) ----------
+function findMatches() {
+  const q = $('findInput').value.trim().toLowerCase();
+  return [...state.servers.values()]
+    .filter((s) => !q || `${s.name} ${s.gameName} ${s.node?.name ?? 'this system'}`.toLowerCase().includes(q))
+    .sort((a, b) => !!a.archivedAt - !!b.archivedAt || byPosition(a, b))
+    .slice(0, 12);
+}
+function renderFind() {
+  const list = $('findList');
+  list.replaceChildren();
+  const m = findMatches();
+  findIdx = Math.max(0, Math.min(findIdx, m.length - 1));
+  m.forEach((s, i) => {
+    const b = el('button', `find-item s-${s.status}${i === findIdx ? ' on' : ''}`);
+    b.type = 'button';
+    const icon = serverIcon(s, 'srv-icon side');
+    icon.appendChild(el('span', 'dot'));
+    b.append(icon, el('span', 'find-name', s.name), el('span', 'muted small-text', `${s.gameName}${s.node ? ` · ${s.node.name}` : ''}`));
+    b.addEventListener('click', () => {
+      closeFind();
+      selectServer(s.id);
+    });
+    list.appendChild(b);
+  });
+  if (!m.length) list.appendChild(el('p', 'muted small-text', 'No server matches.'));
+}
+function openFind() {
+  $('findPop').hidden = false;
+  $('findInput').value = '';
+  findIdx = 0;
+  renderFind();
+  $('findInput').focus();
+}
+function closeFind() {
+  $('findPop').hidden = true;
+}
+$('btnFind').addEventListener('click', openFind);
+$('findInput').addEventListener('input', () => {
+  findIdx = 0;
+  renderFind();
+});
+$('findInput').addEventListener('keydown', (e) => {
+  const m = findMatches();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    findIdx = Math.max(0, Math.min(m.length - 1, findIdx + (e.key === 'ArrowDown' ? 1 : -1)));
+    renderFind();
+  } else if (e.key === 'Enter' && m[findIdx]) {
+    closeFind();
+    selectServer(m[findIdx].id);
+  } else if (e.key === 'Escape') closeFind();
+  else return;
+  e.preventDefault();
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && state.user && !$('viewApp').hidden) {
+    e.preventDefault();
+    openFind();
+  }
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!$('findPop').hidden && !e.target.closest('#findPop, #btnFind')) closeFind();
+});
+
+// ---------- the live logo: twin server racks, one unit per game server ----------
+// Twelve units: servers 1-6 (sidebar order) in the left rack top to bottom, 7-12 in the right. Same lights as the old
+// drive bays: running = green with a blinking activity stripe, starting/stopping = blinking amber, installing = blue,
+// crashed = red, stopped or none = dark. The link between the racks carries data while any server runs. Drawn in the
+// theme's logo colours, as the header logo, the favicon and (desktop app) the window/taskbar icon.
 let blinkOn = true;
-const LIGHT = { green: '#4ade80', greenDim: '#1f6b3a', blue: '#60a5fa', amber: '#fbbf24', amberDim: '#6b4a10', red: '#ef4444', off: '#16264a' };
+let linkTick = 0;
+const LIGHT = { green: '#4ade80', greenDim: '#1f6b3a', blue: '#60a5fa', blueDim: '#1e3a66', amber: '#fbbf24', amberDim: '#6b4a10', red: '#ef4444', off: '#1c2238', stripe: '#2a3150', link: '#22d3ee' };
+const RACK_UNITS = [4, 11, 18, 33, 40, 47];
 
-/** Power + activity light colours for a server status (blinkOn flips every tick for the blinking ones). */
-function bayLights(status) {
+/** [status light, activity stripe] for a server status. */
+function unitLights(status) {
   switch (status) {
     case 'running':
       return [LIGHT.green, blinkOn ? LIGHT.green : LIGHT.greenDim];
     case 'starting':
     case 'stopping':
-      return [blinkOn ? LIGHT.amber : LIGHT.amberDim, LIGHT.off];
+      return [blinkOn ? LIGHT.amber : LIGHT.amberDim, LIGHT.stripe];
     case 'installing':
-      return [LIGHT.blue, blinkOn ? LIGHT.blue : LIGHT.off];
+      return [LIGHT.blue, blinkOn ? LIGHT.blue : LIGHT.blueDim];
     case 'crashed':
-      return [LIGHT.red, LIGHT.off];
+      return [LIGHT.red, LIGHT.stripe];
     default:
-      return [LIGHT.off, LIGHT.off];
+      return [LIGHT.off, LIGHT.stripe];
   }
 }
 
-/** The first four servers as the sidebar shows them (sections, then servers, in your saved order): bay 1 = the top one. */
+/** The first twelve servers as the sidebar lists them (each system, then each game, in your saved order). */
 function iconServers() {
-  const byPos = [...state.servers.values()].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-  const games = [...new Set(byPos.map((s) => s.game))];
-  return games.flatMap((g) => byPos.filter((s) => s.game === g)).slice(0, 4);
+  return fleetSystems().flatMap((x) => x.servers).slice(0, 12);
 }
 
-/** Moves a #rgb/#rrggbb colour round the colour wheel by `delta` degrees (true HSL, like the theme's own colours). */
-function shiftHex(hex, delta) {
-  let h = hex.slice(1);
-  if (h.length === 3) h = [...h].map((c) => c + c).join('');
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  const d = max - min;
-  if (!d) return hex; // grey: nothing to turn
-  const s = d / (1 - Math.abs(2 * l - 1));
-  let hue = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  hue = (((hue * 60 + delta) % 360) + 360) % 360;
-  const c = (1 - Math.abs(2 * l - 1)) * s;
-  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
-  const m = l - c / 2;
-  const [r1, g1, b1] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
-  return `#${[r1, g1, b1].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('')}`;
+/** The logo as one self-contained SVG. `statuses`: 12 server statuses, or null for the resting logo (before login). */
+function rackLogo(statuses) {
+  const [c1, c2, c3] = window.sfTheme?.resolve().logo ?? ['#c9fff4', '#2fd3c0', '#2a7df0'];
+  const lights = statuses ? statuses.map(unitLights) : Array.from({ length: 12 }, (_, i) => ([0, 1, 2, 6].includes(i) ? [LIGHT.green, LIGHT.green] : [LIGHT.off, LIGHT.stripe]));
+  const cab = (x, ls) =>
+    `<rect x="${x}" y="4" width="20" height="56" rx="3" fill="url(#hg)"/>` +
+    RACK_UNITS.map((u, i) => {
+      const y = 4 + u;
+      const [p, a] = ls[i];
+      return `<rect x="${x + 3}" y="${y}" width="14" height="5" rx="1" fill="#0b0c12"/><rect x="${x + 4.5}" y="${y + 1.8}" width="6" height="1.5" rx=".75" fill="${a}"/><circle cx="${x + 14.5}" cy="${y + 2.5}" r="1.4" fill="${p}"/>`;
+    }).join('');
+  const live = statuses ? statuses.includes('running') : true;
+  const packets = live ? [0, 1, 2].map((i) => `<circle cx="${(27.5 + ((i * 3 + (linkTick % 3)) % 9) * 1.1).toFixed(1)}" cy="32" r="1.3" fill="${LIGHT.link}" opacity="${0.45 + 0.25 * i}"/>`).join('') : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256"><defs><linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset=".55" stop-color="${c2}"/><stop offset="1" stop-color="${c3}"/></linearGradient></defs>${cab(4, lights.slice(0, 6))}${cab(40, lights.slice(6, 12))}<rect x="24" y="27" width="16" height="10" fill="url(#hg)"/><rect x="25.5" y="30" width="13" height="4" rx="2" fill="#0b0c12"/>${packets}</svg>`;
 }
 
-/** The logo turned to the theme hue: every colour except the drive-bay lights (those show server status). */
-function recolourSvg(svg, hue) {
-  const delta = hue - LOGO_HUE;
-  if (!delta) return svg;
-  return svg
-    .split(/(<[^>]*id="bay\d[pa]"[^>]*>)/)
-    .map((part) => (/id="bay\d[pa]"/.test(part) ? part : part.replace(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi, (m) => shiftHex(m, delta))))
-    .join('');
-}
-
-/** Renders the logo with live lights, recoloured to the hue: favicon + (desktop app) window/taskbar icon. */
-async function recolouredIcon(hue) {
-  if (logoSvg === null) logoSvg = await (await fetch('/logo.svg')).text();
-  let svg = recolourSvg(logoSvg, hue);
-  // Before logging in (no server list yet) the logo keeps its normal lights.
-  if (state.user) {
-    const servers = iconServers();
-    for (let i = 0; i < 4; i++) {
-      const [p, a] = bayLights(servers[i]?.status ?? 'none');
-      svg = svg.replace(new RegExp(`(id="bay${i + 1}p"[^>]*fill=")[^"]*"`), `$1${p}"`).replace(new RegExp(`(id="bay${i + 1}a"[^>]*fill=")[^"]*"`), `$1${a}"`);
-    }
-  }
-  logoImage = new Image();
-  logoImage.src = `data:image/svg+xml;base64,${btoa(svg)}`;
-  await logoImage.decode();
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  // Already recoloured above (no canvas filter: it's only an approximation, turns the lights too, and Safari ignores it).
-  canvas.getContext('2d').drawImage(logoImage, 0, 0, 256, 256);
-  return canvas.toDataURL('image/png');
-}
-
-// Header logo, animated (the hammer strikes the rack) only in Neon glass with animation on: Classic, and so server
-// PCs, keep the still picture and pay nothing for it. It's inline SVG so the live lights can change without
-// restarting the animation (a new <img> src would start it over every blink).
-let animLogo = null;
-function animatedLogoWanted() {
-  const c = document.documentElement.classList;
-  return c.contains('neon') && !c.contains('neon-still') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-async function refreshBrandAnim(hue) {
-  const brand = $('brandLogo');
-  if (!brand) return;
-  let box = $('brandAnim');
-  if (!animatedLogoWanted()) {
-    box?.remove();
-    brand.hidden = false;
-    return;
-  }
-  if (animLogo === null) animLogo = await (await fetch('/logo-animated.svg')).text();
-  // Mode changes/icon refreshes can overlap while the SVG loads. Re-read the
-  // current element so two pending refreshes cannot create duplicate logos.
-  box = $('brandAnim');
-  if (!animatedLogoWanted()) {
-    box?.remove();
-    brand.hidden = false;
-    return;
-  }
-  if (!box || box.dataset.hue !== String(hue)) {
-    // ids prefixed so they can't clash with any other SVG on the page
-    const svg = recolourSvg(animLogo, hue).replace(/id="([^"]+)"/g, 'id="sf-$1"').replace(/url\(#([^)]+)\)/g, 'url(#sf-$1)');
-    if (!box) {
-      box = document.createElement('div'); // not a <span>: applyPanelName writes the name into the header's span
-      box.id = 'brandAnim';
-      box.className = 'brand-anim';
-      box.setAttribute('aria-hidden', 'true');
-      brand.after(box);
-    }
-    box.innerHTML = svg;
-    box.dataset.hue = String(hue);
-  }
-  brand.hidden = true;
-  if (state.user) {
-    const servers = iconServers();
-    for (let i = 0; i < 4; i++) {
-      const [p, a] = bayLights(servers[i]?.status ?? 'none');
-      box.querySelector(`#sf-bay${i + 1}p`)?.setAttribute('fill', p);
-      box.querySelector(`#sf-bay${i + 1}a`)?.setAttribute('fill', a);
-    }
-  }
-  // Window hidden (appearance.js sets neon-paused): hold the hammer still too.
-  const svgEl = box.querySelector('svg');
-  if (document.documentElement.classList.contains('neon-paused')) svgEl?.pauseAnimations();
-  else svgEl?.unpauseAnimations();
-}
-
-let lastIcon = '';
+let lastLogo = '';
 async function refreshIcon() {
   try {
-    // (Hue 0 is red, a real choice: only fall back when the value isn't a number.)
-    const picked = Number($('themeHue').value);
-    const hue = Number.isFinite(picked) && $('themeHue').value !== '' ? picked : DEFAULT_HUE;
-    await refreshBrandAnim(hue).catch(() => {});
-    const url = await recolouredIcon(hue);
-    if (url === lastIcon) return; // nothing changed (e.g. every server stopped): don't touch the taskbar
-    lastIcon = url;
-    document.querySelector('link[rel="icon"]').href = url;
-    window.desktop?.setIcon?.(url);
-    // The header logo shows the same live lights (already recoloured, so no CSS hue filter on it).
-    const brand = $('brandLogo');
-    if (brand) {
-      brand.src = url;
-      brand.classList.add('live');
-    }
-    // Login/setup screens: same exact recolour instead of the CSS hue filter.
-    for (const img of document.querySelectorAll('.auth-brand img')) {
-      img.src = url;
+    const statuses = state.user ? Array.from({ length: 12 }, (_, i) => iconServers()[i]?.status ?? 'none') : null;
+    const svg = rackLogo(statuses);
+    if (svg === lastLogo) return; // nothing changed (e.g. every server stopped): don't touch the taskbar
+    lastLogo = svg;
+    const svgUrl = `data:image/svg+xml;base64,${btoa(svg)}`;
+    // Header and login screens: the SVG itself (sharp at any size).
+    for (const img of document.querySelectorAll('#brandLogo, .auth-brand img')) {
+      img.src = svgUrl;
       img.classList.add('live');
     }
+    // Favicon and the desktop app's window/taskbar icon want a picture.
+    const image = new Image();
+    image.src = svgUrl;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    canvas.getContext('2d').drawImage(image, 0, 0, 256, 256);
+    const png = canvas.toDataURL('image/png');
+    document.querySelector('link[rel="icon"]').href = png;
+    window.desktop?.setIcon?.(png);
   } catch {}
 }
-// Blink: flip the lights about once a second.
+// Blink about once a second, and step the data along the link.
 setInterval(() => {
   blinkOn = !blinkOn;
+  linkTick++;
   refreshIcon();
 }, 900);
 
-let iconTimer;
-function applyHue(hue, save = true) {
-  document.documentElement.style.setProperty('--hue', String(hue));
-  $('themeHue').value = String(hue);
-  if (save) {
-    try {
-      localStorage.setItem('th-hue', String(hue));
-    } catch {}
+// ---------- look and colour (the ◐ button): VAYTA's three colours, the wheel, Classic / Neon ----------
+function renderThemePicker() {
+  const t = window.sfTheme.get();
+  const box = $('themeSwatches');
+  box.replaceChildren();
+  for (const [id, p] of Object.entries(window.sfTheme.presets)) {
+    const b = el('button', `theme-preset${t.preset === id ? ' on' : ''}`);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(t.preset === id));
+    const sw = el('span', 'tp-swatch');
+    sw.style.background = `linear-gradient(135deg, ${p.g[0]}, ${p.g[1]} 50%, ${p.g[2]})`;
+    b.append(sw, el('span', null, p.name));
+    b.addEventListener('click', () => window.sfTheme.set({ preset: id, accent: p.accent }));
+    box.appendChild(b);
   }
-  // Updating the icon on every slider step is wasteful; do it once the slider settles.
-  clearTimeout(iconTimer);
-  iconTimer = setTimeout(refreshIcon, 250);
+  const custom = el('span', `theme-preset custom${t.preset === 'custom' ? ' on' : ''}`);
+  const sw = el('span', 'tp-swatch');
+  sw.style.background = t.preset === 'custom' ? t.accent : 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)';
+  custom.append(sw, el('span', null, 'Your own'));
+  box.appendChild(custom);
+  $('themeHue').value = String(window.sfTheme.hueOf(window.sfTheme.resolve().accent));
 }
+$('themeHue').addEventListener('input', () => window.sfTheme.set({ preset: 'custom', accent: window.sfTheme.fromHue(Number($('themeHue').value)) }));
+$('themeReset').addEventListener('click', () => window.sfTheme.set({ preset: 'neon', accent: window.sfTheme.presets.neon.accent }));
+window.addEventListener('sf-theme', () => {
+  renderThemePicker();
+  refreshIcon();
+});
+renderThemePicker();
+refreshIcon();
 
-for (const hue of PRESET_HUES) {
-  const b = el('button');
-  b.type = 'button';
-  b.title = hue === DEFAULT_HUE ? 'Default blue' : hue === LOGO_HUE ? 'Tavern amber' : `Hue ${hue}`;
-  b.style.background = `hsl(${hue} 84% 55%)`;
-  b.addEventListener('click', () => applyHue(hue));
-  $('themeSwatches').appendChild(b);
+/** The ◐ (look and colour) and account menus in the top bar: one open at a time, closed by a click elsewhere. */
+function togglePop(pop, btn) {
+  const open = $(pop).hidden;
+  for (const [p, b] of [['themePop', 'btnTheme'], ['userPop', 'btnUser']]) {
+    $(p).hidden = !(open && p === pop);
+    $(b).setAttribute('aria-expanded', String(open && p === pop));
+  }
+  if (!open) return;
+  // Open right under the button that opened it, right edges lined up (kept inside the window).
+  const bar = document.querySelector('.topbar').getBoundingClientRect();
+  const b = $(btn).getBoundingClientRect();
+  $(pop).style.right = `${Math.max(8, Math.round(bar.right - b.right))}px`;
 }
-$('themeHue').addEventListener('input', () => applyHue(Number($('themeHue').value)));
-$('themeReset').addEventListener('click', () => applyHue(DEFAULT_HUE));
 $('btnTheme').addEventListener('click', (e) => {
   e.stopPropagation();
-  $('themePop').hidden = !$('themePop').hidden;
-  $('btnTheme').setAttribute('aria-expanded', String(!$('themePop').hidden));
+  togglePop('themePop', 'btnTheme');
+});
+$('btnUser').addEventListener('click', (e) => {
+  e.stopPropagation();
+  togglePop('userPop', 'btnUser');
 });
 document.addEventListener('click', (e) => {
-  if (!$('themePop').hidden && !e.target.closest('.theme-corner')) {
-    $('themePop').hidden = true;
-    $('btnTheme').setAttribute('aria-expanded', 'false');
+  for (const [p, b] of [['themePop', 'btnTheme'], ['userPop', 'btnUser']]) {
+    if (!$(p).hidden && !e.target.closest(`#${p}, #${b}`)) {
+      $(p).hidden = true;
+      $(b).setAttribute('aria-expanded', 'false');
+    }
   }
 });
-applyHue(loadHue(), false);
+for (const id of ['btnAccount', 'btnHelp', 'btnLogout']) $(id).addEventListener('click', () => ($('userPop').hidden = true));
+
+// ---------- the top bar's places: each opens its part of Settings ----------
+async function openSettingsAt(cardId) {
+  await openSettings();
+  requestAnimationFrame(() => {
+    const card = $(cardId);
+    if (!card || card.hidden) return;
+    card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    card.classList.add('flash');
+    setTimeout(() => card.classList.remove('flash'), 1600);
+  });
+}
+$('btnSystems').addEventListener('click', () => openSettingsAt('nodesCard'));
+$('btnLinkSystem').addEventListener('click', () => openSettingsAt('nodesCard'));
+$('btnBackups').addEventListener('click', () => openSettingsAt('backupCopiesCard'));
+$('btnAccounts').addEventListener('click', () => openSettingsAt('usersCard'));
+$('btnUpdates').addEventListener('click', () => ($('btnAppUpdate').hidden ? openSettingsAt('panelUpdateCard') : $('btnAppUpdate').click()));
 
 boot().catch((err) => toast(err.message, true));
+
+// The ⋯ menu beside the server's actions.
+$('btnMore').addEventListener('click', (e) => {
+  e.stopPropagation();
+  $('morePop').hidden = !$('morePop').hidden;
+  $('btnMore').setAttribute('aria-expanded', String(!$('morePop').hidden));
+});
+document.addEventListener('click', (e) => {
+  if (!$('morePop').hidden && !e.target.closest('#morePop, #btnMore')) {
+    $('morePop').hidden = true;
+    $('btnMore').setAttribute('aria-expanded', 'false');
+  }
+});
+for (const id of ['btnServerFiles', 'btnCountdown']) $(id).addEventListener('click', () => ($('morePop').hidden = true));
+
+// ---------- Overview: Right now + Quick console (the concept's first cards) ----------
+function renderRightNow() {
+  const d = state.detail;
+  if (!d) return;
+  const up = d.status === 'running';
+  const st = sidebarStats[d.id];
+  const since = uptimeSince(d);
+  $('ovNowPlayers').textContent = up ? `${d.live?.playerCount ?? 0}${d.connection?.maxPlayers ? ` / ${d.connection.maxPlayers}` : ''}` : '–';
+  $('ovNowUp').textContent = since ? duration(Date.now() - since) : STATUS_LABEL[d.status] ?? '–';
+  $('ovNowCpu').textContent = up && st?.cpu != null ? `${st.cpu < 10 ? st.cpu.toFixed(1) : Math.round(st.cpu)}%` : '–';
+  $('ovNowRam').textContent = up && st?.mem != null ? fmtMem(st.mem) : '–';
+}
+setInterval(() => {
+  if (state.tab === 'overview' && state.detail && !$('serverView').hidden && !document.hidden) renderRightNow();
+}, 3000);
+
+function renderQuickConsole() {
+  const d = state.detail;
+  if (!d) return;
+  const box = $('ovConsole');
+  box.replaceChildren(...(d.console ?? []).slice(-6).map((line) => el('div', lineClass(line), line)));
+  if (!box.children.length) box.appendChild(el('div', 'muted', d.status === 'running' ? 'Nothing in the console yet.' : 'The server is not running.'));
+  $('ovCmdForm').hidden = !d.canCommand || !hasPerm('console.command');
+  $('ovCmdInput').disabled = d.status !== 'running';
+  $('ovCmdInput').placeholder = d.status === 'running' ? 'Type a command, e.g. say Restart in 10 minutes' : 'Start the server to send commands';
+}
+$('ovCmdForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const command = $('ovCmdInput').value.trim();
+  if (!command) return;
+  $('ovCmdInput').value = '';
+  try {
+    await api('POST', `/api/servers/${state.selected}/command`, { command });
+  } catch (err) {
+    toast(err.message, true);
+  }
+});

@@ -1,4 +1,4 @@
-/* ---------- Neon UI: the same frosted glass as Server Forge's, fitted to SF Mod Manager's layout ----------
+/* ---------- Neon UI: the same frosted glass as HAMR's, fitted to HAMR Mods's layout ----------
    Only loaded when chosen (appearance.js), after style.css, so it only restyles and Classic never pays for any of it.
    The always-running animations step ~30 times a second rather than every frame, so a high-refresh screen doesn't
    redraw the glass just for a slow glow. Star Valor mode keeps Achilles' own colours (style.css). */
@@ -86,7 +86,7 @@
 .neon .game-tabs button { border: 1px solid transparent; background: transparent; color: var(--muted); position: relative; box-shadow: none; }
 .neon .game-tabs button:hover:not(:disabled) { background: #ffffff0a; color: var(--text); border-color: transparent; box-shadow: none; }
 .neon .game-tabs button.active { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); border-color: transparent; }
-/* The light wave on the selected game tab and profile, the same as Server Forge's: a band of light sweeps from one end to
+/* The light wave on the selected game tab and profile, the same as HAMR's: a band of light sweeps from one end to
    the other and back along the edge (::before, over a dim outline), with a soft wash of it inside under the text (::after). */
 .neon .game-tabs button.active, .neon .profile-chip.active { isolation: isolate; }
 .neon .game-tabs button.active::before, .neon .profile-chip.active::before,

@@ -8,7 +8,7 @@ Tavern Host runs game servers and can be reached from other devices (Remote acce
 
 Instead, report it privately: go to the [Security tab](https://github.com/Volatile111/tavern-host/security) and click **Report a vulnerability**. Include:
 
-- which app and version (Tavern Host or Tavern Client Mod Manager),
+- which app and version (HAMR or HAMR Mods),
 - what someone could do with it, and what they'd need first (e.g. a login, Remote access turned on, a share link),
 - the steps to make it happen.
 

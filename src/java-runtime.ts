@@ -1,5 +1,5 @@
 // Java runtimes for Minecraft Java servers: Eclipse Temurin (official OpenJDK builds from Adoptium), downloaded into
-// Server Forge's own tools folder per major version. Nothing is installed system-wide.
+// HAMR's own tools folder per major version. Nothing is installed system-wide.
 import { existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { bin, isLinux } from './platform/host.ts';
 import path from 'node:path';

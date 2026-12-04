@@ -1,4 +1,4 @@
-// Server Forge desktop app: a native window around the panel. It starts the panel service if it isn't running, logs in as the
+// HAMR desktop app: a native window around the panel. It starts the panel service if it isn't running, logs in as the
 // owner automatically (using the key the service writes to its data folder), and shows the same UI as the web version.
 // Closing this window doesn't stop the panel service or any game servers.
 import { app, BrowserWindow, Menu, dialog, ipcMain, shell, nativeImage, screen } from 'electron';
@@ -13,7 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
 const LINUX = process.platform === 'linux';
 const linuxApp = LINUX && app.isPackaged ? await import(pathToFileURL(path.join(root, 'dist', 'platform', 'linux-app.js')).href) : null;
-const LINUX_INFO = { slug: 'server-forge', name: 'Server Forge', comment: 'A control panel for hosting and managing game servers', icon: path.join(here, 'icon.png') };
+const LINUX_INFO = { slug: 'server-forge', name: 'HAMR', comment: 'A control panel for hosting and managing game servers', icon: path.join(here, 'icon.png') };
 // Installed: data lives in the user's AppData, so updates and reinstalls never touch it.
 // Development: data/ in the project folder.
 function installedDataDir() {
@@ -30,7 +30,11 @@ const portable = app.isPackaged && existsSync(path.join(exeDir, 'portable.txt'))
 // Development copy (run from the source folder): a separate app identity, window profile and single-instance lock,
 // so it runs side by side with the installed release instead of focusing or replacing it.
 const dev = !app.isPackaged;
-app.setPath('userData', path.join(app.getPath('appData'), LINUX ? (dev ? 'Server Forge Dev' : 'Server Forge') : dev ? 'Tavern Host Dev' : 'Tavern Host')); // stable pre-rebrand profile
+// The profile (and the data folder inside it) keeps its pre-HAMR name in 0.15.0. 0.16.0 moves it to "HAMR"; this
+// version already uses that one if it's there, so it still finds everything after the move (src/platform/names.ts).
+const hamrProfile = path.join(app.getPath('appData'), dev ? 'HAMR Dev' : 'HAMR');
+const oldProfile = path.join(app.getPath('appData'), LINUX ? (dev ? 'Server Forge Dev' : 'Server Forge') : dev ? 'Tavern Host Dev' : 'Tavern Host');
+app.setPath('userData', existsSync(path.join(hamrProfile, 'data')) ? hamrProfile : oldProfile);
 const dataDir = process.env.PANEL_DATA_DIR ?? (portable ? path.join(exeDir, 'data') : app.isPackaged ? installedDataDir() : path.join(root, 'data'));
 mkdirSync(dataDir, { recursive: true });
 if (portable) app.setPath('userData', path.join(dataDir, 'desktop-app'));
@@ -50,8 +54,8 @@ const PANEL_URL = `http://127.0.0.1:${readConfig().port ?? 8190}`;
 app.commandLine.appendSwitch('force-color-profile', 'srgb');
 
 app.setAppUserModelId(dev ? 'TavernHost.Dev' : 'TavernHost');
-app.setName(dev ? 'Server Forge Dev' : 'Server Forge');
-const WINDOW_TITLE = dev ? 'Server Forge – Development Panel' : 'Server Forge';
+app.setName(dev ? 'HAMR Dev' : 'HAMR');
+const WINDOW_TITLE = dev ? 'HAMR – Development Panel' : 'HAMR';
 
 // Linux, started from the AppImage: put the app in the home folder and the menu, then carry on from that copy (the
 // background service and the server runners couldn't run from an AppImage, which disappears when it closes).
@@ -225,11 +229,11 @@ function createWindow() {
     win.show();
     if (dev) win.setOverlayIcon(devBadge(), 'Development panel');
   });
-  // Keep our title, except for the panel's own names (Server Forge / Server Forge Master / Super Server Forge, set by the page from
+  // Keep our title, except for the panel's own names (HAMR / HAMR Master / Super HAMR, set by the page from
   // what this panel manages).
   win.on('page-title-updated', (e, title) => {
     e.preventDefault();
-    if (/^(Server Forge|Server Forge Master|Super Server Forge|Server Forge Node|Super Server Forge Node)( – Development Panel)?$/.test(title)) win.setTitle(title);
+    if (/^(Server Forge|Server Forge Master|Super Server Forge|Server Forge Node|Super Server Forge Node|HAMR|HAMR Master|Super HAMR|HAMR Node|Super HAMR Node)( – Development Panel)?$/.test(title)) win.setTitle(title);
   });
   // The addon browser is a separate window; close it together with the panel.
   win.on('closed', () => {
@@ -238,6 +242,16 @@ function createWindow() {
 
   // Keep the window on the panel; open any other links in the normal browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
+    // The side panel's Pop out: the panel's own page in a small window of the app (same login), not the browser.
+    let target = null;
+    try {
+      target = new URL(url);
+    } catch {}
+    const panel = new URL(PANEL_URL);
+    const own = target && target.port === panel.port && ['127.0.0.1', 'localhost'].includes(target.hostname);
+    if (own && target.searchParams.has('sidepanel')) {
+      return { action: 'allow', overrideBrowserWindowOptions: { width: 380, height: 780, minWidth: 300, minHeight: 320, autoHideMenuBar: true, backgroundColor: '#0b0c12', icon: path.join(here, 'icon.png') } };
+    }
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
@@ -305,7 +319,7 @@ async function installHexium(pkg) {
     type: 'question',
     title: 'Install on the server?',
     message: `Install ${pkg.name}${pkg.version ? ` ${pkg.version}` : ''} (by ${pkg.namespace}) from Hexium on "${target.serverName || 'the server'}"?`,
-    detail: 'Server Forge downloads it and what it needs, and safety-checks everything first.',
+    detail: 'HAMR downloads it and what it needs, and safety-checks everything first.',
     buttons: ['Cancel', 'Install'],
     defaultId: 1,
     cancelId: 0,
@@ -344,7 +358,7 @@ async function installNexusLink(link) {
     type: 'question',
     title: 'Install on the server?',
     message: `Install this Nexus Mods file on "${target.serverName || 'the server'}"?`,
-    detail: 'Server Forge downloads it with your Nexus Mods API key (Settings → Integrations) and safety-checks it first.',
+    detail: 'HAMR downloads it with your Nexus Mods API key (Settings → Integrations) and safety-checks it first.',
     buttons: ['Cancel', 'Install'],
     defaultId: 1,
     cancelId: 0,
@@ -451,7 +465,7 @@ function openAddonBrowser({ url, serverId, serverName, accept, kind = 'addons', 
     width: 1200,
     height: 850,
     // A normal window (not a child of the panel), so clicking the panel brings the panel to the front.
-    title: 'Server Forge – addon browser',
+    title: 'HAMR – addon browser',
     icon: path.join(here, 'icon.png'),
     // Separate cookie jar: the websites never see the panel session.
     webPreferences: { partition: 'persist:addon-browser', contextIsolation: true, sandbox: true, nodeIntegration: false },
@@ -616,9 +630,9 @@ function oldStyleRunners() {
 }
 
 ipcMain.handle('pick-installer', async () => {
-  if (!app.isPackaged) return { error: "Updating from a file only works in the installed Server Forge. This is the development panel, and it would install over your release copy." };
+  if (!app.isPackaged) return { error: "Updating from a file only works in the installed HAMR. This is the development panel, and it would install over your release copy." };
   const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-    title: 'Choose a Server Forge installer',
+    title: 'Choose a HAMR installer',
     filters: [{ name: 'Installer', extensions: LINUX ? ['AppImage', 'deb', 'rpm'] : ['exe'] }],
     properties: ['openFile'],
   });
@@ -656,7 +670,7 @@ ipcMain.handle('run-installer', async () => {
       env: { ...process.env, TH_FILE: file },
     }).trim();
   } catch {}
-  runUpdateWithWindow(file, { product: 'Server Forge', version, note: 'Your game servers keep running.' });
+  runUpdateWithWindow(file, { product: 'HAMR', version, note: 'Your game servers keep running.' });
   setTimeout(() => app.quit(), 800);
   return true;
 });
@@ -667,28 +681,55 @@ ipcMain.handle('run-installer', async () => {
 
 const RELEASES = 'CorruptedVariant/server-forge';
 const LINUX_KIND = linuxApp ? linuxApp.installKind(process.execPath) : 'appimage';
-const LINUX_ASSET = { appimage: /^Server-Forge-(\d+\.\d+\.\d+)-x86_64\.AppImage$/, deb: /^Server-Forge-(\d+\.\d+\.\d+)-amd64\.deb$/, rpm: /^Server-Forge-(\d+\.\d+\.\d+)-x86_64\.rpm$/ };
-const INSTALLER_ASSET = LINUX ? (LINUX_ASSET[LINUX_KIND] ?? LINUX_ASSET.appimage) : /^(?:Server-Forge|Tavern-Host)-Setup-(\d+\.\d+\.\d+)\.exe$/;
+const LINUX_ASSET = { appimage: /^(?:HAMR|Server-Forge)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)-x86_64\.AppImage$/, deb: /^(?:HAMR|Server-Forge)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)-amd64\.deb$/, rpm: /^(?:HAMR|Server-Forge)-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)-x86_64\.rpm$/ };
+const INSTALLER_ASSET = LINUX ? (LINUX_ASSET[LINUX_KIND] ?? LINUX_ASSET.appimage) : /^(?:HAMR|Server-Forge|Tavern-Host)-Setup-(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\.exe$/;
 
+// Channel: Beta until 1.0.0. Every published release counts, GitHub pre-releases included, and the newest version wins.
+/** True when version a is newer than b: "0.16.0-beta.2" > "0.16.0-beta.1" > "0.15.0", and "0.16.0" > "0.16.0-beta.2". */
 function isNewer(a, b) {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0);
-    if (d) return d > 0;
+  const parse = (v) => {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?/.exec(String(v).trim());
+    return m ? { core: [+m[1], +m[2], +m[3]], pre: m[4] ? m[4].split('.') : null } : { core: [0, 0, 0], pre: null };
+  };
+  const x = parse(a);
+  const y = parse(b);
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] > y.core[i];
+  if (!x.pre || !y.pre) return !x.pre && !!y.pre; // a full version is newer than its own betas
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i];
+    const q = y.pre[i];
+    if (p === undefined || q === undefined) return q === undefined && p !== undefined;
+    if (p === q) continue;
+    const pn = /^\d+$/.test(p);
+    const qn = /^\d+$/.test(q);
+    if (pn && qn) return +p > +q;
+    if (pn !== qn) return !pn;
+    return p > q;
   }
   return false;
 }
 
+/** The newest published release (pre-releases included, drafts skipped) that has an installer matching assetRe. */
+async function newestRelease(repo, assetRe, timeout) {
+  const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=30`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': app.getName() }, ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}. Try again later.`);
+  let best = null;
+  for (const release of await res.json()) {
+    if (release.draft) continue;
+    const asset = (release.assets ?? []).find((a) => assetRe.test(a.name));
+    if (!asset) continue;
+    const version = assetRe.exec(asset.name)[1];
+    if (!best || isNewer(version, best.version)) best = { release, asset, version };
+  }
+  return best;
+}
+
 /** Downloads the latest release's installer to a temp folder, checking its size and (when GitHub lists it) its SHA-256. */
 async function downloadLatestInstaller(repo, assetRe, onProgress) {
-  const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': app.getName() } });
-  if (res.status === 404) throw new Error('No release has been published yet.');
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}. Try again later.`);
-  const release = await res.json();
-  const asset = (release.assets ?? []).find((a) => assetRe.test(a.name));
-  if (!asset) throw new Error("The latest release doesn't have an installer.");
-  const version = assetRe.exec(asset.name)[1];
+  const found = await newestRelease(repo, assetRe);
+  if (!found) throw new Error('No release with an installer has been published yet.');
+  const { release, asset, version } = found;
   if (!isNewer(version, app.getVersion())) throw new Error(`You already have the latest version (${app.getVersion()}).`);
   const dl = await fetch(asset.browser_download_url, { headers: { 'User-Agent': app.getName() } });
   if (!dl.ok || !dl.body) throw new Error(`The download failed (${dl.status}).`);
@@ -722,7 +763,7 @@ async function downloadLatestInstaller(repo, assetRe, onProgress) {
 
 let updating = false;
 ipcMain.handle('install-update', async () => {
-  if (!app.isPackaged) throw new Error('Updates install only in the installed Server Forge (this is the development panel).');
+  if (!app.isPackaged) throw new Error('Updates install only in the installed HAMR (this is the development panel).');
   if (updating) throw new Error('The update is already downloading.');
   if (oldStyleRunners()) throw new Error('Some Java/Bedrock servers are still running under the old version. Stop them first, or update from a file.');
   updating = true;
@@ -734,7 +775,7 @@ ipcMain.handle('install-update', async () => {
     });
     updateLog(`downloaded ${version} (checksum matched): ${file}`);
     // The download folder is removed once the installer has finished.
-    runUpdateWithWindow(file, { product: 'Server Forge', version, note: 'Your game servers keep running.', cleanup: path.dirname(file) });
+    runUpdateWithWindow(file, { product: 'HAMR', version, note: 'Your game servers keep running.', cleanup: path.dirname(file) });
     setTimeout(() => app.quit(), 800);
     return { version };
   } finally {
@@ -779,7 +820,8 @@ function runUpdateWithWindow(installer, { product, version, note = '', cleanup =
     '    if (-not $alive -or ((Get-Date) - $script:started).TotalSeconds -gt 20) {',
     '      $label.Text = "Installing " + $env:TH_PRODUCT + " " + $env:TH_VERSION + "..." + $nl + "This takes a minute and it starts again by itself. " + $env:TH_NOTE',
     '      Log ("app closed: " + (-not $alive) + "; running the installer")',
-    "      $script:proc = Start-Process -FilePath $env:TH_INSTALLER -ArgumentList '/S','--force-run' -PassThru",
+    "      $installArgs = @('/S', '--force-run'); if ($env:TH_INSTALL_DIR) { $installArgs += ('/D=' + $env:TH_INSTALL_DIR) }",
+    "      $script:proc = Start-Process -FilePath $env:TH_INSTALLER -ArgumentList $installArgs -PassThru",
     '      $null = $script:proc.Handle',
     "      $script:state = 'installing'",
     '    }',
@@ -810,7 +852,7 @@ function runUpdateWithWindow(installer, { product, version, note = '', cleanup =
     stdio: 'ignore',
     windowsHide: true,
     windowsVerbatimArguments: true,
-    env: { ...process.env, TH_INSTALLER: installer, TH_PRODUCT: product, TH_VERSION: version || 'the new version', TH_NOTE: note, TH_WAIT_PID: String(process.pid), TH_CLEANUP: cleanup ?? '', TH_LOG: UPDATE_LOG },
+    env: { ...process.env, TH_INSTALLER: installer, TH_PRODUCT: product, TH_VERSION: version || 'the new version', TH_NOTE: note, TH_WAIT_PID: String(process.pid), TH_CLEANUP: cleanup ?? '', TH_LOG: UPDATE_LOG, TH_INSTALL_DIR: path.dirname(process.execPath) },
   }).unref();
 }
 
@@ -846,7 +888,7 @@ app.whenReady().then(async () => {
     await desktopLogin(w.webContents.session);
     await w.loadURL(PANEL_URL);
   } catch (err) {
-    dialog.showErrorBox('Server Forge', err.message);
+    dialog.showErrorBox('HAMR', err.message);
     app.quit();
   }
 });

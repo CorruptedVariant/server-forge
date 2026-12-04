@@ -1,12 +1,12 @@
-// AI accounts and engines for the SF Assistant and the player helper, done the way AIDA does them:
+// AI accounts and engines for the HAMR Assistant and the player helper, done the way AIDA does them:
 // - Claude: through Claude Code ("claude"). Each account has its own CLAUDE_CONFIG_DIR, and signing in is Claude
-//   Code's own "claude auth login" in the browser, so Server Forge never sees the tokens.
+//   Code's own "claude auth login" in the browser, so HAMR never sees the tokens.
 // - ChatGPT: through OpenAI Codex ("codex app-server", JSON-RPC over stdio). Each account has its own CODEX_HOME,
 //   and signing in is Codex's own "Sign in with ChatGPT" in the browser.
 // An account can also use this PC's existing Claude Code or Codex sign-in ("system").
 //
-// Server Forge runs either engine with all of its own tools switched off (no shell, no file access, no web): the
-// only tools are Server Forge's MCP tools (src/ai/mcp.ts), acting with the permissions of whoever asked.
+// HAMR runs either engine with all of its own tools switched off (no shell, no file access, no web): the
+// only tools are HAMR's MCP tools (src/ai/mcp.ts), acting with the permissions of whoever asked.
 import { spawn, execFile, execFileSync, type ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import readline from 'node:readline';
@@ -22,7 +22,7 @@ export interface Account {
   id: string;
   name: string;
   engine: EngineKind;
-  /** 'system': this PC's own Claude Code / Codex sign-in. Otherwise Server Forge's own folder for it. */
+  /** 'system': this PC's own Claude Code / Codex sign-in. Otherwise HAMR's own folder for it. */
   home?: 'system';
   createdAt: number;
 }
@@ -118,8 +118,8 @@ export function codexExe(): string | null {
 }
 
 export const MISSING: Record<EngineKind, string> = {
-  claude: 'Claude needs Claude Code on the system running Server Forge. Install it from claude.com/claude-code, then try again.',
-  codex: 'ChatGPT needs OpenAI Codex on the system running Server Forge. Install the Codex app (or run  npm install -g @openai/codex), then try again.',
+  claude: 'Claude needs Claude Code on the system running HAMR. Install it from claude.com/claude-code, then try again.',
+  codex: 'ChatGPT needs OpenAI Codex on the system running HAMR. Install the Codex app (or run  npm install -g @openai/codex), then try again.',
 };
 
 export function engineInfo() {
@@ -209,7 +209,7 @@ export async function removeAccount(id: string) {
   changed();
 }
 
-/** The environment for an engine process of this account: no Server Forge secrets, only its own sign-in folder. */
+/** The environment for an engine process of this account: no HAMR secrets, only its own sign-in folder. */
 function envFor(a: Account, extra: Record<string, string> = {}) {
   const env: Record<string, string | undefined> = { ...process.env };
   for (const k of Object.keys(env)) if (k === 'ELECTRON_RUN_AS_NODE' || k.startsWith('CLAUDECODE') || k.startsWith('CLAUDE_CODE_SSE') || k.startsWith('PANEL_')) delete env[k];
@@ -219,7 +219,7 @@ function envFor(a: Account, extra: Record<string, string> = {}) {
   if (a.engine === 'claude') {
     if (a.home === 'system') delete env.CLAUDE_CONFIG_DIR;
     else env.CLAUDE_CONFIG_DIR = homeOf(a);
-    env.CLAUDE_AGENT_SDK_CLIENT_APP = 'server-forge/1';
+    env.CLAUDE_AGENT_SDK_CLIENT_APP = 'hamr/1';
   } else env.CODEX_HOME = homeOf(a);
   return { ...env, ...extra } as NodeJS.ProcessEnv;
 }
@@ -275,7 +275,7 @@ const signIns = new Map<string, { close: () => void }>();
 /**
  * Starts the browser sign-in. Claude: Claude Code's own sign-in in a console window on this system (it opens the
  * browser). ChatGPT: returns the sign-in address for the page to open; Codex waits for the answer on this system.
- * Either way the browser has to be on the system running Server Forge.
+ * Either way the browser has to be on the system running HAMR.
  */
 export async function login(id: string): Promise<{ authUrl?: string; window?: boolean }> {
   const a = getAccount(id);
@@ -284,8 +284,8 @@ export async function login(id: string): Promise<{ authUrl?: string; window?: bo
   if (a.engine === 'claude') {
     const exe = claudeExe();
     if (!exe) throw new Error(MISSING.claude);
-    if (!win) throw new Error('On Linux, sign in by running  claude auth login  for the account running Server Forge, then add "This system\'s sign-in".');
-    spawn('cmd.exe', ['/c', 'start', `"Server Forge sign-in: ${a.name.replace(/"/g, '')}"`, `"${exe}"`, 'auth', 'login', '--claudeai'], {
+    if (!win) throw new Error('On Linux, sign in by running  claude auth login  for the account running HAMR, then add "This system\'s sign-in".');
+    spawn('cmd.exe', ['/c', 'start', `"HAMR sign-in: ${a.name.replace(/"/g, '')}"`, `"${exe}"`, 'auth', 'login', '--claudeai'], {
       env: envFor(a),
       detached: true,
       stdio: 'ignore',
@@ -435,7 +435,7 @@ export class AppServer extends EventEmitter {
   private waiting = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void; timer: NodeJS.Timeout | null }>();
   private stderr = '';
   onRequest: (method: string, params: any) => Promise<unknown> = async () => {
-    throw new Error('Not available in Server Forge.');
+    throw new Error('Not available in HAMR.');
   };
 
   constructor(a: Account, extraEnv: Record<string, string> = {}) {
@@ -510,7 +510,7 @@ export class AppServer extends EventEmitter {
   }
 
   async init() {
-    await this.request('initialize', { clientInfo: { name: 'server-forge', title: 'Server Forge', version: '1' }, capabilities: null }, 30_000);
+    await this.request('initialize', { clientInfo: { name: 'hamr', title: 'HAMR', version: '1' }, capabilities: null }, 30_000);
     this.write({ jsonrpc: '2.0', method: 'initialized' });
     return this;
   }
@@ -532,7 +532,7 @@ export class AppServer extends EventEmitter {
 /** Every Codex feature that gives the model a tool or reaches outside the conversation, switched off. */
 const CODEX_OFF = ['shell_tool', 'unified_exec', 'apps', 'plugins', 'browser_use', 'browser_use_external', 'browser_use_full_cdp_access', 'computer_use', 'image_generation', 'view_image', 'multi_agent', 'multi_agent_v2', 'goals', 'memories', 'hooks', 'in_app_browser', 'sleep_tool', 'tool_suggest', 'skill_search', 'remote_plugin', 'workspace_dependencies', 'skill_mcp_dependency_install', 'request_permissions_tool', 'apps_mcp_path_override', 'code_mode', 'code_mode_host', 'standalone_web_search', 'default_mode_request_user_input', 'in_app_local_automation'];
 
-/** Codex thread settings: no tools of its own; Server Forge's MCP tools only when mcp is given. */
+/** Codex thread settings: no tools of its own; HAMR's MCP tools only when mcp is given. */
 export function codexThreadConfig(mcp?: { url: string; tokenEnv: string }) {
   const config: Record<string, unknown> = { mcp_servers: mcp ? { serverforge: { url: mcp.url, bearer_token_env_var: mcp.tokenEnv, startup_timeout_sec: 30, tool_timeout_sec: 300 } } : {}, web_search: 'disabled', 'tools.web_search': false, 'tools.view_image': false };
   for (const f of CODEX_OFF) config[`features.${f}`] = false;
@@ -553,7 +553,7 @@ export interface TurnEvent {
 }
 
 /**
- * Runs one Claude Code turn with no built-in tools, only Server Forge's MCP server, and Server Forge's own system
+ * Runs one Claude Code turn with no built-in tools, only HAMR's MCP server, and HAMR's own system
  * prompt (no CLAUDE.md, no user settings, no other MCP servers). resume continues an earlier conversation.
  * Returns the conversation id to resume next time.
  */
@@ -576,8 +576,8 @@ export function claudeTurn(opts: {
   mkdirSync(opts.cwd, { recursive: true });
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--input-format', 'text', '--tools', '', '--setting-sources', '', '--strict-mcp-config', '--system-prompt', opts.system, '--permission-mode', 'default'];
   if (opts.mcp) {
-    args.push('--mcp-config', JSON.stringify({ mcpServers: { serverforge: { type: 'http', url: opts.mcp.url, headers: { Authorization: `Bearer ${opts.mcp.token}` } } } }));
-    args.push('--allowedTools', 'mcp__serverforge');
+    args.push('--mcp-config', JSON.stringify({ mcpServers: { hamr: { type: 'http', url: opts.mcp.url, headers: { Authorization: `Bearer ${opts.mcp.token}` } } } }));
+    args.push('--allowedTools', 'mcp__hamr');
   } else args.push('--mcp-config', '{"mcpServers":{}}');
   if (opts.model && opts.model !== 'default') args.push('--model', opts.model);
   if (opts.effort) args.push('--effort', opts.effort);
@@ -608,7 +608,7 @@ export function claudeTurn(opts: {
       if (m.type === 'assistant') {
         for (const b of m.message?.content ?? []) {
           if (b.type === 'text' && b.text) opts.onEvent?.({ type: 'text', text: b.text });
-          else if (b.type === 'tool_use') opts.onEvent?.({ type: 'tool', tool: String(b.name).replace(/^mcp__serverforge__/, ''), input: b.input });
+          else if (b.type === 'tool_use') opts.onEvent?.({ type: 'tool', tool: String(b.name).replace(/^mcp__hamr__/, ''), input: b.input });
         }
       } else if (m.type === 'user') {
         for (const b of m.message?.content ?? []) if (b.type === 'tool_result') opts.onEvent?.({ type: 'tool_result', isError: !!b.is_error, text: typeof b.content === 'string' ? b.content.slice(0, 2000) : Array.isArray(b.content) ? b.content.map((c: any) => c.text ?? '').join('\n').slice(0, 2000) : '' });

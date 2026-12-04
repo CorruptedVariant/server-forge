@@ -1,8 +1,8 @@
 {
   "name": "tavern-host",
-  "productName": "Server Forge",
-  "version": "0.14.1",
-  "description": "Server Forge: a control panel for hosting and managing game servers.",
+  "productName": "HAMR",
+  "version": "0.15.0",
+  "description": "HAMR: a control panel for hosting and managing game servers.",
   "author": "CorruptedVariant",
   "private": true,
   "type": "module",
@@ -33,7 +33,7 @@
   },
   "build": {
     "appId": "com.gameserverpanel.app",
-    "productName": "Server Forge",
+    "productName": "HAMR",
     "directories": {
       "output": "release"
     },
@@ -57,14 +57,14 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Server Forge",
+      "shortcutName": "HAMR",
       "runAfterFinish": true,
       "installerIcon": "desktop/icon.ico",
       "uninstallerIcon": "desktop/icon.ico",
       "deleteAppDataOnUninstall": false,
       "include": "desktop/installer.nsh",
       "license": "LICENSE",
-      "artifactName": "Server-Forge-Setup-${version}.exe"
+      "artifactName": "HAMR-Setup-${version}.exe"
     },
     "publish": null,
     "linux": {
@@ -77,7 +77,7 @@
       "executableName": "server-forge",
       "category": "Game",
       "maintainer": "CorruptedVariant <75761168+Volatile111@users.noreply.github.com>",
-      "artifactName": "Server-Forge-${version}-${arch}.${ext}",
+      "artifactName": "HAMR-${version}-${arch}.${ext}",
       "synopsis": "A control panel for hosting and managing game servers"
     },
     "rpm": {

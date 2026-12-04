@@ -51,7 +51,7 @@ export const hytale: GameModule = {
   memoryLimit: (r) => ({ mb: Number(r.settings.memoryMb), label: 'Java heap limit', note: 'Java also uses memory outside the heap.' }),
   backup: {
     sources: (r) => ({ base: serverDir(r.installDir), include: ['universe', 'config.json', 'permissions.json', 'whitelist.json', 'bans.json', 'mods', '.sf-disabled-mods'], world: 'universe' }),
-    async hot() { throw new Error('Stop the Hytale server before taking a Server Forge backup so world files are consistent.'); },
+    async hot() { throw new Error('Stop the Hytale server before taking a HAMR backup so world files are consistent.'); },
   },
   createParser() {
     const state: LogState = { ready: false, players: [], playerCount: null, version: null, lastSave: null, extra: {} };

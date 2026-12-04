@@ -1,7 +1,8 @@
-// Tavern Client Mod Manager (the players' app): finds Valheim, reads a server's shared mod list from a thmods:// link and
+// HAMR Mods (the players' app): finds Valheim, reads a server's shared mod list from a hamrmods:// link and
 // makes the game's mods match it. Mods the player installed themselves are left alone; mods that came from the link
 // and were dropped by the server are removed.
 import https from 'node:https';
+import { legacyAccepted, legacyExpired } from '../legacy.ts';
 import net from 'node:net';
 import tls from 'node:tls';
 import { trackDownload } from '../platform/mod-downloads.ts';
@@ -70,18 +71,26 @@ export interface Link {
   raw: string;
 }
 
-/** thmods://192.168.1.50:8191/<token>?fp=<sha256 hex> */
-export function parseLink(text: string): Link {
-  const raw = text.trim();
-  const m = /^thmods:\/\/([^/:]+):(\d+)\/([\w-]{10,})\?fp=([0-9A-Fa-f:]{64,95})$/.exec(raw);
-  if (!m) throw new Error('That isn\'t a Server Forge mod link. It should start with thmods:// (copy it from the server\'s Mods tab).');
-  const fingerprint = m[4].replace(/:/g, '').toUpperCase();
+/**
+ * hamrmods://192.168.1.50:8191/<token>?fp=<sha256 hex>. Links from before the rename (thmods://, made by Server Forge)
+ * are the same apart from the name: they're read until the legacy cutoff and come back as hamrmods:// (raw), so the
+ * app saves the new form. Saved links are converted when the app starts (upgradeLink), whatever the date.
+ */
+export function parseLink(text: string, saved = false): Link {
+  const trimmed = text.trim();
+  const m = /^(hamrmods|thmods):\/\/([^/:]+):(\d+)\/([\w-]{10,})\?fp=([0-9A-Fa-f:]{64,95})$/.exec(trimmed);
+  if (!m) throw new Error('That isn\'t a HAMR mod link. It should start with hamrmods:// (copy it from the server\'s Mods tab).');
+  if (m[1] === 'thmods' && !saved && !legacyAccepted()) throw new Error(`${legacyExpired('Mod links')} Ask the server owner for the link from their Mods tab.`);
+  const fingerprint = m[5].replace(/:/g, '').toUpperCase();
   if (fingerprint.length !== 64) throw new Error('The link\'s security fingerprint is damaged; copy the whole link again.');
-  return { host: m[1], port: Number(m[2]), token: m[3], fingerprint, raw };
+  return { host: m[2], port: Number(m[3]), token: m[4], fingerprint, raw: upgradeLink(trimmed) };
 }
 
+/** A saved link in HAMR's form (thmods:// → hamrmods://). */
+export const upgradeLink = (raw: string) => String(raw).trim().replace(/^thmods:\/\//, 'hamrmods://');
+
 const unreachable = (link: Link, err: Error) =>
-  new Error(/ECONNREFUSED|EHOSTUNREACH|ETIMEDOUT|ENOTFOUND/.test(`${(err as NodeJS.ErrnoException).code} ${err.message}`) ? `Can't reach ${link.host}:${link.port}. Is Server Forge running there with Remote access on?` : err.message);
+  new Error(/ECONNREFUSED|EHOSTUNREACH|ETIMEDOUT|ENOTFOUND/.test(`${(err as NodeJS.ErrnoException).code} ${err.message}`) ? `Can't reach ${link.host}:${link.port}. Is HAMR running there with Remote access on?` : err.message);
 
 /**
  * A TLS connection to the link's server, checked against the link's fingerprint before anything is sent (the request
@@ -119,6 +128,8 @@ export async function pinnedGet(link: Link, urlPath: string, asBuffer = false): 
         port: link.port,
         path: urlPath,
         timeout: 20_000,
+        // Tells HAMR this is HAMR Mods (with a hamrmods:// link), so it doesn't ask the owner to replace old links.
+        headers: { 'X-HAMR-Mods': '1' },
         // The connection checked above, for this one request.
         createConnection: () => socket,
       },
@@ -164,7 +175,7 @@ export interface SharedMod {
   description: string;
   file: string | null;
 }
-/** A mod setting the server owner sends to players (Server Forge 0.6.1 and newer): a value in BepInEx/config/<file>. */
+/** A mod setting the server owner sends to players (HAMR 0.6.1 and newer): a value in BepInEx/config/<file>. */
 export interface SharedSetting {
   file: string;
   section: string;
@@ -186,7 +197,7 @@ export async function fetchManifest(link: Link): Promise<Manifest> {
   return checkManifest(m);
 }
 
-// ---------- links for any game (Server Forge 0.6.0 and newer share every game) ----------
+// ---------- links for any game (HAMR 0.6.0 and newer share every game) ----------
 
 export interface Join {
   port: number;
@@ -230,7 +241,7 @@ export async function fetchAnyManifest(link: Link): Promise<AnyManifest> {
     server: String(m.server ?? '').slice(0, 100),
     game,
     gameName: GAMES[game],
-    // Links from Server Forge before 0.6.0 are Valheim-only and have no mode.
+    // Links from HAMR before 0.6.0 are Valheim-only and have no mode.
     mode: game === 'valheim' ? 'sync' : m.mode === 'sync' || m.mode === 'links' ? m.mode : 'info',
     join: Number.isInteger(port) && port > 0 && port < 65536 ? { port, protocol: j?.protocol === 'UDP' ? 'UDP' : 'TCP' } : null,
     note: String(m.note ?? '').slice(0, 400),

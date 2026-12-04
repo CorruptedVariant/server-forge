@@ -283,7 +283,7 @@ export const palworldAddons: AddonSupport = {
       ok: !custom,
       title: 'Palworld\'s mod loader is on',
       text: custom
-        ? `PalModSettings.ini sets WorkshopRootDir to "${s.workshopRoot}", so Palworld may look for mods there instead of Mods\\Workshop, where Server Forge puts them. Clear that line if mods added here don't load.`
+        ? `PalModSettings.ini sets WorkshopRootDir to "${s.workshopRoot}", so Palworld may look for mods there instead of Mods\\Workshop, where HAMR puts them. Clear that line if mods added here don't load.`
         : 'Mods are kept in Mods\\Workshop. Palworld sets up new mods, and removes switched-off ones, the next time the server starts. Players get the mods marked "players" through the share link.',
     };
   },
@@ -322,7 +322,7 @@ export const palworldAddons: AddonSupport = {
           name: info.ModName || info.PackageName,
           version: String(info.Version ?? ''),
           authors: info.Author ? String(info.Author) : null,
-          description: `${SIDE_TEXT[side]} · ${types}${(info as { ConvertedBy?: string }).ConvertedBy ? ' · converted by Server Forge' : ''}${pending}`,
+          description: `${SIDE_TEXT[side]} · ${types}${(info as { ConvertedBy?: string }).ConvertedBy ? ' · converted by HAMR' : ''}${pending}`,
           typeLabel: SIDE_TEXT[side],
           typeClass: 'mod',
           enabled: on,
@@ -386,11 +386,11 @@ export const palworldAddons: AddonSupport = {
       }
       if (wrapped) {
         const kinds = dirs.map((d) => readInfo(d)?.InstallRule[0]?.Type);
-        if (kinds.includes('UE4SS')) result.warnings.push("Server Forge packaged UE4SS for Palworld's mod loader, without dwmapi.dll (the game and server load it directly). Players get it through the share link when a shared mod needs it.");
-        if (kinds.includes('Lua')) result.warnings.push('That was a UE4SS script mod without an Info.json, so Server Forge wrote one. It runs on the server and reaches players through the share link.');
+        if (kinds.includes('UE4SS')) result.warnings.push("HAMR packaged UE4SS for Palworld's mod loader, without dwmapi.dll (the game and server load it directly). Players get it through the share link when a shared mod needs it.");
+        if (kinds.includes('Lua')) result.warnings.push('That was a UE4SS script mod without an Info.json, so HAMR wrote one. It runs on the server and reaches players through the share link.');
         if (kinds.includes('Paks') || kinds.includes('LogicMods')) {
           result.warnings.push(
-            "That was an older .pak mod without an Info.json, so Server Forge wrote one. Paks built for the server (\"WindowsServer\" in the name) are used on the server; the others are for players' games and reach players through the share link.",
+            "That was an older .pak mod without an Info.json, so HAMR wrote one. Paks built for the server (\"WindowsServer\" in the name) are used on the server; the others are for players' games and reach players through the share link.",
           );
         }
       }

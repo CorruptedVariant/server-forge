@@ -15,13 +15,13 @@ const APPS = {
     repo: 'Volatile111/server-forge',
     title: 'Server Forge',
     version: () => JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version,
-    file: (v) => `Server-Forge-Setup-${v}.exe`,
+    file: (v) => `HAMR-Setup-${v}.exe`,
   },
   client: {
     repo: 'Volatile111/sf-mod-manager-releases',
     title: 'SF Mod Manager',
     version: () => JSON.parse(readFileSync(path.join(root, 'companion', 'builder.json'), 'utf8')).extraMetadata.version,
-    file: (v) => `SF-Mod-Manager-Setup-${v}.exe`,
+    file: (v) => `HAMR-Mods-Setup-${v}.exe`,
   },
 };
 const app = APPS[which];

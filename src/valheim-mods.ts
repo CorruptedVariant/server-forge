@@ -1,4 +1,4 @@
-// Valheim modding (BepInEx + Thunderstore packages), shared by Server Forge (server side) and Tavern Client Mod Manager (the
+// Valheim modding (BepInEx + Thunderstore packages), shared by HAMR (server side) and HAMR Mods (the
 // players' app). Installs packages the same way r2modman does:
 //   BepInExPack_Valheim/*          -> the game folder (winhttp.dll, doorstop_config.ini, BepInEx/core, ...)
 //   plugins/*, loose files         -> BepInEx/plugins/<Namespace-Name>/
@@ -116,7 +116,7 @@ export function linuxLaunchOption(gameDir: string): { mode: 'proton' | 'native';
   writeFileSync(
     script,
     `#!/bin/sh
-# Written by SF Mod Manager: loads BepInEx into native Linux Valheim, unless the loader is switched off.
+# Written by HAMR Mods: loads BepInEx into native Linux Valheim, unless the loader is switched off.
 cd "$(dirname "$0")"
 if ! grep -qiE '^[[:space:]]*enabled[[:space:]]*=[[:space:]]*false' doorstop_config.ini 2>/dev/null; then
   export DOORSTOP_ENABLED=1 DOORSTOP_TARGET_ASSEMBLY="$PWD/BepInEx/core/BepInEx.Preloader.dll"
@@ -503,7 +503,7 @@ export function dependents(gameDir: string, full: string): string[] {
     .map((m) => m.name);
 }
 
-/** DLLs someone dropped straight into BepInEx/plugins (not installed through Server Forge). */
+/** DLLs someone dropped straight into BepInEx/plugins (not installed through HAMR). */
 export function looseMods(gameDir: string): string[] {
   const dir = path.join(bepDir(gameDir), 'plugins');
   if (!existsSync(dir)) return [];
@@ -513,9 +513,9 @@ export function looseMods(gameDir: string): string[] {
 }
 
 /**
- * Takes over mods that were put in BepInEx/plugins without Server Forge (by r2modman or another mod manager, or by
+ * Takes over mods that were put in BepInEx/plugins without HAMR (by r2modman or another mod manager, or by
  * hand): a folder named "Author-ModName" with the package's manifest.json inside is recognised, looked up on
- * Thunderstore (then Hexium) and recorded like a mod Server Forge installed, so it can be switched, updated and shared.
+ * Thunderstore (then Hexium) and recorded like a mod HAMR installed, so it can be switched, updated and shared.
  * Lone DLLs, and packages neither site has, are left as they are (with the reason).
  */
 export async function adoptLooseMods(gameDir: string): Promise<{ adopted: string[]; skipped: { name: string; reason: string }[] }> {
@@ -685,7 +685,7 @@ export async function installWithDependencies(
       for (const dep of opts.noDependencies ? [] : dependencies) {
         const ref = parseRef(dep);
         if (!ref) {
-          report.warnings.push(`${item.name} lists a dependency Server Forge can't read: "${dep}".`);
+          report.warnings.push(`${item.name} lists a dependency HAMR can't read: "${dep}".`);
           continue;
         }
         // A Hexium mod's dependencies are looked up on Hexium first.

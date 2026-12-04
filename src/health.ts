@@ -311,7 +311,7 @@ async function checkPublicIp() {
         serverId: inst.id,
         level: 'error',
         title: `"${inst.record.name}": couldn't check or update server-udp-ports`,
-        detail: `Server Forge will try again. ${(err as Error).message}`,
+        detail: `HAMR will try again. ${(err as Error).message}`,
       });
     }
 
@@ -325,7 +325,7 @@ async function checkPublicIp() {
         serverId: inst.id,
         level: 'warn',
         title: `"${inst.record.name}": restart to apply its updated public IP`,
-        detail: 'Server Forge updated server-udp-ports. Restart the Bedrock server when ready to apply the new public IP.',
+        detail: 'HAMR updated server-udp-ports. Restart the Bedrock server when ready to apply the new public IP.',
       });
     }
   }

@@ -1,4 +1,4 @@
-// The AI view: the SF Assistant (chat sessions), the player helper and AI accounts. Shared by Classic and Neon UI.
+// The AI view: the HAMR Assistant (chat sessions), the player helper and AI accounts. Shared by Classic and Neon UI.
 // Uses window.sf from app.js (api, toast, el, confirmBox, state).
 const $ = (id) => document.getElementById(id);
 const sf = () => window.sf;
@@ -271,8 +271,8 @@ function renderAccounts() {
   $('aiMaxLong').value = st.maxLong ?? 80;
   $('aiDefault').innerHTML = accountOptions(st.defaultAccount, { blank: 'First account' });
   const notes = [];
-  if (!i.engines.claude.installed) notes.push('Claude needs Claude Code installed on the system running Server Forge (claude.com/claude-code).');
-  if (!i.engines.codex.installed) notes.push('ChatGPT needs OpenAI Codex installed on the system running Server Forge (the Codex app, or npm install -g @openai/codex).');
+  if (!i.engines.claude.installed) notes.push('Claude needs Claude Code installed on the system running HAMR (claude.com/claude-code).');
+  if (!i.engines.codex.installed) notes.push('ChatGPT needs OpenAI Codex installed on the system running HAMR (the Codex app, or npm install -g @openai/codex).');
   $('aiEngineNote').textContent = notes.join(' ');
   $('btnAddClaude').disabled = $('btnAddClaudeSys').disabled = !i.engines.claude.installed;
   $('btnAddChatgpt').disabled = $('btnAddCodexSys').disabled = !i.engines.codex.installed;
@@ -294,7 +294,7 @@ function renderAccounts() {
         .join('')
     : '<p class="muted small-text">No accounts yet.</p>';
   $('aiMcpUrl').textContent = `${location.origin}/mcp`;
-  $('aiMcpExample').textContent = `Claude Code:\n  claude mcp add --transport http server-forge ${location.origin}/mcp --header "Authorization: Bearer th_…"\n\nOther apps (JSON config):\n  { "mcpServers": { "server-forge": { "type": "http", "url": "${location.origin}/mcp", "headers": { "Authorization": "Bearer th_…" } } } }`;
+  $('aiMcpExample').textContent = `Claude Code:\n  claude mcp add --transport http hamr ${location.origin}/mcp --header "Authorization: Bearer hamr_…"\n\nOther apps (JSON config):\n  { "mcpServers": { "hamr": { "type": "http", "url": "${location.origin}/mcp", "headers": { "Authorization": "Bearer hamr_…" } } } }`;
 }
 
 async function addAccount(engine, system) {
@@ -324,7 +324,7 @@ async function accountAction(id, act) {
       if (!name) return;
       await sf().api('PUT', `/api/ai/accounts/${id}`, { name });
     } else if (act === 'remove') {
-      if (!(await sf().confirmBox('Remove this account from Server Forge? Its sign-in here is removed too (this system\'s own Claude Code / Codex sign-in is left alone).', 'Remove'))) return;
+      if (!(await sf().confirmBox('Remove this account from HAMR? Its sign-in here is removed too (this system\'s own Claude Code / Codex sign-in is left alone).', 'Remove'))) return;
       await sf().api('DELETE', `/api/ai/accounts/${id}`);
     }
     await loadInfo();
@@ -376,7 +376,7 @@ function renderHelper(all = false) {
   const s = $('hlpStatus');
   s.className = `hlp-status ${st.status.state}`;
   s.textContent = `${st.status.state}${st.status.detail ? `: ${st.status.detail}` : ''}${st.busy ? ' · answering…' : ''}${st.queue ? ` · ${st.queue} waiting` : ''}`;
-  $('hlpStats').innerHTML = [`${st.stats.questions} questions`, `${st.stats.replies} replies`, `${st.stats.commands} commands`, `${st.stats.blocked} refused`, `${st.stats.alerts} alerts`].map((x) => `<span>${esc(x)}</span>`).join(' · ') + ' (since Server Forge started)';
+  $('hlpStats').innerHTML = [`${st.stats.questions} questions`, `${st.stats.replies} replies`, `${st.stats.commands} commands`, `${st.stats.blocked} refused`, `${st.stats.alerts} alerts`].map((x) => `<span>${esc(x)}</span>`).join(' · ') + ' (since HAMR started)';
   $('hlpPending').innerHTML = st.pending.map((p) => `Waiting for ${esc(p.who)} to confirm: <code>${esc(p.command)}</code>`).join('<br>');
   const keep = (id, v) => {
     if (all || document.activeElement !== $(id)) $(id).value = v ?? '';

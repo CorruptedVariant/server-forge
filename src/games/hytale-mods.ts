@@ -65,7 +65,7 @@ export const hytaleMods: AddonSupport = {
     { label: 'CurseForge', url: 'https://www.curseforge.com/hytale/mods', help: 'Hytale’s official mod distribution partner. Use Download for a .jar or .zip.' },
     { label: 'Nexus Mods', url: 'https://www.nexusmods.com/games/hytale/mods', help: 'Use Manual download, or Mod Manager Download with your Nexus API key.' },
     { label: 'Modtale', url: 'https://modtale.net/mods', help: 'Hytale mods and asset packs. Download the server mod file.' },
-    { label: 'Thunderstore', url: 'https://thunderstore.io/c/hytale/', help: 'Use Download. Server Forge installs the Hytale mod files inside the package; add required mods separately.' },
+    { label: 'Thunderstore', url: 'https://thunderstore.io/c/hytale/', help: 'Use Download. HAMR installs the Hytale mod files inside the package; add required mods separately.' },
     { label: 'BuiltByBit', url: 'https://builtbybit.com/resources/hytale/plugins/', help: 'Free and paid server plugins. Sign in or purchase there, then download the mod file.' },
   ],
   list: listHytaleMods,

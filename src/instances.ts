@@ -3,6 +3,7 @@ import { hytale } from './games/hytale.ts';
 // panel can restart or update without stopping games; on startup it re-attaches to servers that are still running.
 import { events } from './events.ts';
 import { bin, exampleFolder, findOnPath, isLinux, stateFolder, wineHelp } from './platform/host.ts';
+import { RUNNER_NAMES, SHARED_FOLDER_NAMES, STATE_FOLDER_NAMES, installedDataDirs as panelDataDirs } from './platform/names.ts';
 import { runningJob, startJob, jobsFor } from './jobs.ts';
 import { readlinkSync, existsSync, renameSync, statSync, openSync, readSync, closeSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync, copyFileSync, rmSync } from 'node:fs';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -423,7 +424,7 @@ class ServerInstance {
   }
 
   // ---------- Ownership lock ----------
-  // Several Server Forges can run on one system (installed, portable, development) and could list the same server folder.
+  // Several HAMR panels can run on one system (installed, portable, development) and could list the same server folder.
   // Whoever starts a server writes this file into its folder; the others refuse to start or update it while that
   // server process is alive, so a test panel can never double-start or overwrite a live server.
 
@@ -431,7 +432,7 @@ class ServerInstance {
     return path.join(this.record.installDir, '.tavernhost-owner.json');
   }
 
-  /** Throws if another Server Forge lists this server's folder, or (different data folder) is running it right now. */
+  /** Throws if another HAMR lists this server's folder, or (different data folder) is running it right now. */
   assertNotOwnedElsewhere() {
     assertFolderFree(this.record.installDir);
     let lock: { dataDir?: string; pid?: number; panel?: string } | null = null;
@@ -442,7 +443,7 @@ class ServerInstance {
     }
     if (!lock?.pid || !lock.dataDir || path.resolve(lock.dataDir).toLowerCase() === path.resolve(dataDir).toLowerCase()) return;
     if (!isAlive(lock.pid)) return;
-    throw new Error(`This server folder is being run by another Server Forge (${lock.panel ?? 'unknown'} panel, PID ${lock.pid}). Stop it there first.`);
+    throw new Error(`This server folder is being run by another HAMR (${lock.panel ?? 'unknown'} panel, PID ${lock.pid}). Stop it there first.`);
   }
 
   /** Clears the lock once our server has stopped (only if it's ours). */
@@ -737,7 +738,7 @@ class ServerInstance {
     events.emit('force-stopped', this.id);
   }
 
-  /** Writes a Server Forge note into the console (e.g. from the task scheduler). */
+  /** Writes a HAMR note into the console (e.g. from the task scheduler). */
   log(message: string) {
     this.note(message);
   }
@@ -776,7 +777,7 @@ class ServerInstance {
     const viaRunner = this.module.commands || this.module.captureOutput || (isLinux && this.module.consoleCommands);
     // Under Wine the process is Wine's own loader, whatever the game is called.
     const wine = isLinux && this.module.linux === 'wine' && /^(wine|xvfb|sh$|bash$)|\.exe$/.test(name ?? '');
-    const expected = viaRunner ? [path.basename(process.execPath), RUNNER_EXE] : [this.module.processName];
+    const expected = viaRunner ? [path.basename(process.execPath), RUNNER_EXE, ...RUNNER_NAMES] : [this.module.processName];
     if (!wine && !expected.some((e) => e.toLowerCase() === name?.toLowerCase())) return;
     if (this.module.commands && (!pipe || !token)) return;
     this.pid = pid;
@@ -791,9 +792,9 @@ class ServerInstance {
     this.note(`Re-attached to running server (PID ${pid}).`);
     this.startWatching();
     events.emit('state', this.id);
-    // A live backup that was running when Server Forge closed left the server's saving paused: turn it back on.
+    // A live backup that was running when HAMR closed left the server's saving paused: turn it back on.
     resumeCutOffBackup(this.backupTarget())
-      .then((did) => did && this.note('A backup was cut off when Server Forge closed; saving is back on.'))
+      .then((did) => did && this.note('A backup was cut off when HAMR closed; saving is back on.'))
       .catch((err) => this.note(`Couldn't turn saving back on after a cut-off backup: ${(err as Error).message}`));
   }
 
@@ -828,7 +829,7 @@ class ServerInstance {
       name: this.record.name,
       position: positionOf(this.id),
       installDir: this.record.installDir,
-      // Another Server Forge on this system uses this folder too: this panel won't start, update or delete it.
+      // Another HAMR on this system uses this folder too: this panel won't start, update or delete it.
       folderConflict: folderUsedElsewhere(this.record.installDir),
       autoRestart: this.record.autoRestart,
       // Archived: hidden from the server list (shown under "Archived"), can't start, skipped by automatic updates.
@@ -960,21 +961,34 @@ function saveServers() {
   publishFolders();
 }
 
-// ---------- folders used by other Server Forges on this system ----------
-// Several Server Forges can run on one system (installed release, portable copies, the development panel). Each one lists
+// ---------- folders used by other HAMR panels on this system ----------
+// Several HAMR panels can run on one system (installed release, portable copies, the development panel). Each one lists
 // its server folders in a shared file, and no panel may use a folder another panel lists (or one inside it, or around
 // it), so one can never start, update or delete another's servers.
 
 const FOLDER_REGISTRY = isLinux ? path.join(stateFolder(), 'panel-folders.json') : path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'Tavern Host', 'panel-folders.json');
+// Panels from 0.16.0 on keep the list in HAMR's own folder: read both, so panels of either version see each other.
+const REGISTRY_FILES = [
+  ...new Set([
+    FOLDER_REGISTRY,
+    ...(isLinux
+      ? STATE_FOLDER_NAMES.map((n) => path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'), n, 'panel-folders.json'))
+      : SHARED_FOLDER_NAMES.map((n) => path.join(process.env.LOCALAPPDATA ?? os.homedir(), n, 'panel-folders.json'))),
+  ]),
+];
 const ourKey = () => path.resolve(dataDir).toLowerCase();
 type FolderRegistry = Record<string, { build: string; folders: string[]; updated: number }>;
 
 function readFolderRegistry(): FolderRegistry {
-  try {
-    return JSON.parse(readFileSync(FOLDER_REGISTRY, 'utf-8'));
-  } catch {
-    return {};
+  const all: FolderRegistry = {};
+  for (const file of REGISTRY_FILES) {
+    try {
+      for (const [key, entry] of Object.entries(JSON.parse(readFileSync(file, 'utf-8')) as FolderRegistry)) {
+        if (!all[key] || entry.updated > all[key].updated) all[key] = entry;
+      }
+    } catch {}
   }
+  return all;
 }
 
 function publishFolders() {
@@ -998,18 +1012,17 @@ function overlaps(a: string, b: string) {
 
 /** The installed panel's data folders (current and pre-rename), for versions too old to publish their folders. */
 function installedDataDirs(): string[] {
-  if (isLinux) return [path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'Server Forge', 'data')];
-  const appData = process.env.APPDATA;
-  return appData ? [path.join(appData, 'Tavern Host', 'data'), path.join(appData, 'Game Server Panel', 'data')] : [];
+  // Every name an installed panel's data folder has had or will have (names.ts).
+  return panelDataDirs();
 }
 
-/** Which other Server Forge on this system uses `dir` (or a folder inside/around it), or null. */
+/** Which other HAMR on this system uses `dir` (or a folder inside/around it), or null. */
 export function folderUsedElsewhere(dir: string): string | null {
   const reg = readFolderRegistry();
   for (const [key, entry] of Object.entries(reg)) {
     if (key === ourKey() || !existsSync(key)) continue;
     const hit = entry.folders.find((f) => overlaps(f, dir));
-    if (hit) return `the ${entry.build} Server Forge (data in ${key}) uses ${hit}`;
+    if (hit) return `the ${entry.build} HAMR (data in ${key}) uses ${hit}`;
   }
   // Installed panels that don't publish yet: read their server list directly.
   for (const d of installedDataDirs()) {
@@ -1018,13 +1031,13 @@ export function folderUsedElsewhere(dir: string): string | null {
     try {
       const list = JSON.parse(readFileSync(path.join(d, 'servers.json'), 'utf-8')) as { installDir?: string }[];
       const hit = list.map((s) => s.installDir).find((f): f is string => !!f && overlaps(f, dir));
-      if (hit) return `the installed Server Forge (data in ${d}) uses ${hit}`;
+      if (hit) return `the installed HAMR (data in ${d}) uses ${hit}`;
     } catch {}
   }
   return null;
 }
 
-/** Server folders the other Server Forges on this system use (e.g. to avoid giving two servers the same ports). */
+/** Server folders the other HAMR panels on this system use (e.g. to avoid giving two servers the same ports). */
 export function foldersUsedElsewhere(): string[] {
   const reg = readFolderRegistry();
   return Object.entries(reg)
@@ -1032,10 +1045,10 @@ export function foldersUsedElsewhere(): string[] {
     .flatMap(([, entry]) => entry.folders);
 }
 
-/** Throws if another Server Forge on this system uses this folder. */
+/** Throws if another HAMR on this system uses this folder. */
 export function assertFolderFree(dir: string) {
   const other = folderUsedElsewhere(dir);
-  if (other) throw new Error(`That folder can't be used here: ${other}. Each Server Forge needs its own server folders.`);
+  if (other) throw new Error(`That folder can't be used here: ${other}. Each HAMR needs its own server folders.`);
 }
 
 interface RuntimeEntry {
@@ -1254,7 +1267,7 @@ export async function deleteServer(id: string, opts: { files?: boolean; backups?
     try {
       assertModifiable(folder, others);
     } catch (err) {
-      const msg = (err as Error).message.replace('A running server is using this folder. Stop it first.', 'Another server in Server Forge uses this folder, so it can\'t be deleted.');
+      const msg = (err as Error).message.replace('A running server is using this folder. Stop it first.', 'Another server in HAMR uses this folder, so it can\'t be deleted.');
       throw new Error(`The folder can't be deleted: ${msg}`);
     }
     try {

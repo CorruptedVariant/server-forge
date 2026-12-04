@@ -1,14 +1,15 @@
-// What differs between the systems Server Forge runs on, outside of starting and stopping processes (process.ts).
+// What differs between the systems HAMR runs on, outside of starting and stopping processes (process.ts).
 // On Windows everything below keeps to what the panel has always done; these are the Linux answers (SteamOS included:
 // its system folders are read-only and it has no package manager to rely on, so nothing here installs system packages).
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { STATE_FOLDER_NAMES, existingOr } from './names.ts';
 
 export const isLinux = process.platform === 'linux';
 
 /**
- * Running inside the Server Forge container image (Docker, TrueNAS apps). There's no desktop, terminal or system admin
+ * Running inside the HAMR container image (Docker, TrueNAS apps). There's no desktop, terminal or system admin
  * prompt there: the web page on the remote-access port is the only way in, and the image is updated by replacing it.
  */
 export const isContainer = isLinux && process.env.PANEL_CONTAINER === '1';
@@ -21,7 +22,8 @@ export const exampleFolder = (...sub: string[]) => (isLinux ? path.join(os.homed
 
 /** Where a per-user file lives when it isn't in the data folder (~/.local/state on Linux). */
 export function stateFolder() {
-  return path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'), 'server-forge');
+  // HAMR's own folder once 0.16.0 has moved it there, otherwise Server Forge's (names.ts).
+  return existingOr(process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'), STATE_FOLDER_NAMES, 'server-forge');
 }
 
 // ---------- which Linux ----------
@@ -81,7 +83,7 @@ export function wineHelp(game: string): string {
   const cmd = packageHint({ apt: 'sudo apt install wine xvfb', dnf: 'sudo dnf install wine xorg-x11-server-Xvfb', pacman: 'sudo pacman -S wine xorg-server-xvfb', zypper: 'sudo zypper install wine xvfb-run' });
   return cmd
     ? `${game}'s server only exists for Windows, so on Linux it runs through Wine, which isn't installed. Install it with: ${cmd}`
-    : `${game}'s server only exists for Windows, so on Linux it needs Wine. Server Forge can't run it on this system (SteamOS has no Wine package).`;
+    : `${game}'s server only exists for Windows, so on Linux it needs Wine. HAMR can't run it on this system (SteamOS has no Wine package).`;
 }
 
 // ---------- Trash (the freedesktop.org trash folder, the Linux Recycle Bin) ----------

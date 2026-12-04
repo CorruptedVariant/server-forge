@@ -3,22 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Server Forge</title>
-<link rel="icon" href="/icon.png">
+<title>HAMR</title>
+<link rel="icon" href="/logo.svg">
 <link rel="stylesheet" href="/styles.css">
+<script src="/theme.js"></script>
 <script type="module" src="/appearance.js"></script>
 <script type="module" src="/layout.js"></script>
 <script type="module" src="/app.js"></script>
 <script type="module" src="/ai.js"></script>
+<script type="module" src="/tour.js"></script>
 </head>
 <body>
 
 <!-- First run: create the owner account -->
 <section id="viewSetup" class="auth" hidden>
   <form id="setupForm" class="auth-card">
-    <div class="auth-brand"><img src="/logo.svg" alt="" width="56" height="56"><span>Server Forge</span></div>
+    <div class="auth-brand"><img src="/logo.svg" alt="" width="56" height="56"><span>HAMR</span></div>
     <h1>Welcome, innkeeper</h1>
-    <p class="muted">Create the owner account for this Server Forge. You'll use it to log in and manage your game servers.</p>
+    <p class="muted">Create the owner account for this HAMR. You'll use it to log in and manage your game servers.</p>
     <label for="setupUser">Username</label>
     <input id="setupUser" autocomplete="username" required>
     <label for="setupPass">Password (8+ characters)</label>
@@ -32,7 +34,7 @@
 
 <section id="viewLogin" class="auth" hidden>
   <form id="loginForm" class="auth-card">
-    <div class="auth-brand"><img src="/logo.svg" alt="" width="56" height="56"><span>Server Forge</span></div>
+    <div class="auth-brand"><img src="/logo.svg" alt="" width="56" height="56"><span>HAMR</span></div>
     <h1>Log in</h1>
     <label for="loginUser">Username</label>
     <input id="loginUser" autocomplete="username" required>
@@ -45,64 +47,80 @@
 </section>
 
 <section id="viewApp" class="app" hidden>
+  <!-- The command bar (VAYTA's layout): name, the main places by name, find, live totals, look, settings, account. -->
   <header class="topbar">
-    <div class="top-left">
-      <span class="version" id="appVersion"></span>
-      <span class="credit">Created by CorruptedVariant · <a href="https://github.com/CorruptedVariant/sf-mod-manager-releases/releases/latest" target="_blank" rel="noopener" title="SF Mod Manager: keeps players' Valheim mods matched to your server">Get the player mod manager</a></span>
+    <div class="brand"><img src="/logo.svg" alt="" width="40" height="40" id="brandLogo"><span>HAMR</span><small class="brand-credit">Created by CorruptedVariant</small></div>
+    <nav class="top-tools" aria-label="Main">
+      <button type="button" class="tt" id="btnFleet" title="Fleet: every system and server at a glance, and what needs you"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span>Fleet</span></button>
+      <button type="button" class="tt" id="btnSystems" data-global="panel.settings" title="Your linked systems (nodes)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10M7 17h10M12 7v10"/><circle cx="5" cy="7" r="2"/><circle cx="19" cy="7" r="2"/><circle cx="5" cy="17" r="2"/><circle cx="19" cy="17" r="2"/></svg><span>Systems</span></button>
+      <button type="button" class="tt" id="btnBackups" data-global="panel.settings" title="Backup copies kept on this panel's system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4M12 8v4l3 2"/></svg><span>Backups</span></button>
+      <button type="button" class="tt" id="btnAi" hidden title="Assistant: Claude or ChatGPT helping you manage your servers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg><span>Assistant</span></button>
+      <button type="button" class="tt" id="btnUpdates" data-global="panel.settings" title="Update this panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><span>Updates</span></button>
+      <button type="button" class="tt" id="btnAccounts" data-global="users.manage" title="Users and API keys"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Accounts</span></button>
+    </nav>
+    <button type="button" class="top-search" id="btnFind" title="Find a server (Ctrl+K)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Find a server, player or setting…</span><kbd>Ctrl K</kbd></button>
+    <div class="top-rings" id="topRings" hidden></div>
+    <div class="top-icons">
+      <button type="button" class="icon-btn" id="btnTheme" title="Look and colour" aria-label="Look and colour" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button>
+      <button type="button" class="icon-btn" data-global="users.manage|panel.settings|audit.view" id="btnSettings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
+      <button type="button" class="icon-btn" id="btnUser" title="Your account" aria-label="Your account" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.5"/><path d="M5.5 19.5c1.3-3 3.7-4.5 6.5-4.5s5.2 1.5 6.5 4.5"/><circle cx="12" cy="12" r="10"/></svg></button>
     </div>
-    <div class="brand"><img src="/logo.svg" alt="" width="40" height="40" id="brandLogo"><span>Server Forge</span></div>
-    <div class="top-right">
-      <div class="alerts-wrap">
-        <button class="ghost small alerts-btn" id="btnAlerts" hidden title="Health warnings">⚠ <span id="alertCount">0</span></button>
-        <div class="alerts-pop" id="alertsPop" hidden></div>
+    <!-- Kept for the code that drives them; their jobs moved to Updates (dot) and the Needs you panel. -->
+    <button class="small update-pill" id="btnAppUpdate" hidden title="A new version is out">⬆ Update available</button>
+    <div class="alerts-wrap" hidden>
+      <button class="ghost small alerts-btn" id="btnAlerts" hidden title="Health warnings">⚠ <span id="alertCount">0</span></button>
+      <div class="alerts-pop" id="alertsPop" hidden></div>
+    </div>
+    <div class="top-pop user-pop" id="userPop" hidden>
+      <div class="up-who"><b id="whoami"></b><span class="version" id="appVersion"></span></div>
+      <button type="button" class="up-item" id="btnAccount">Account and password</button>
+      <button type="button" class="up-item" id="btnHelp">Help, and report a problem</button>
+      <button type="button" class="up-item" id="btnTour">Show me around</button>
+      <button type="button" class="up-item" id="btnLogout">Log out</button>
+      <div class="up-credits">
+        <span class="credit">Created by CorruptedVariant · <a href="https://github.com/CorruptedVariant/sf-mod-manager-releases/releases/latest" target="_blank" rel="noopener" title="The player mod manager: keeps players' mods matched to your server">Get the player mod manager</a></span>
       </div>
-      <button class="small update-pill" id="btnAppUpdate" hidden title="A new version of Server Forge is out">⬆ Update available</button>
-      <span class="muted" id="whoami"></span>
-      <button class="ghost small" id="btnAi" hidden title="SF Assistant: Claude or ChatGPT helping you manage your servers">✦ AI</button>
-      <button class="ghost small" id="btnHelp" title="About Server Forge, report a problem">Help</button>
-      <button class="ghost small" data-global="users.manage|panel.settings|audit.view" id="btnSettings">Settings</button>
-      <button class="ghost small" id="btnAccount">Account</button>
-      <button class="ghost small" id="btnLogout">Log out</button>
+    </div>
+    <div class="top-pop theme-pop" id="themePop" hidden>
+      <div class="tp-h">Colour</div>
+      <div class="theme-presets" id="themeSwatches"></div>
+      <label for="themeHue" class="tp-sub">Or pick your own</label>
+      <input type="range" id="themeHue" min="0" max="359" step="1" class="hue-slider">
+      <button type="button" class="small ghost" id="themeReset">Back to Neon blue</button>
+      <div class="tp-h">Look</div>
+      <button type="button" class="appearance-button" id="panelAppearance" aria-pressed="false" title="Switch to Neon UI">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4M18 4h4"/></svg>
+        <span id="panelAppearanceLabel">Classic UI</span>
+      </button>
+      <div class="appearance-motion">
+        <label class="toggle"><input type="checkbox" id="panelMotion"> Animate Neon UI</label>
+        <p class="muted small-text" id="appearanceStatus" role="status">Classic UI uses fewer resources.</p>
+      </div>
     </div>
   </header>
+  <div class="find-pop" id="findPop" hidden>
+    <input id="findInput" type="search" placeholder="Server name, game or system…" autocomplete="off" aria-label="Find a server">
+    <div class="find-list" id="findList" role="listbox"></div>
+  </div>
 
   <div class="layout">
     <div class="split-handle" id="sidebarResize" role="separator" aria-orientation="vertical" aria-label="Resize the server list" tabindex="0" title="Drag to resize the server list · double-click to reset"></div>
     <aside class="sidebar">
-      <div class="side-head">
-        <span>Servers</span>
-        <div class="side-actions" data-global="servers.create">
-          <button class="small primary" id="btnNewServer" title="Create a brand-new server; Server Forge downloads the software">+ New</button>
-          <button class="small" id="btnAddServer" title="Add a server you already have the files for">Import</button>
-        </div>
+      <div class="side-head" data-global="servers.create">
+        <button class="primary new-server" id="btnNewServer" title="Create a brand-new server; the software is downloaded for you">+ New server</button>
+        <button class="small import-server" id="btnAddServer" title="Add a server you already have the files for">Import</button>
       </div>
+      <div class="tree-head"><span>Systems</span><button type="button" class="small" id="btnLinkSystem" data-global="panel.settings" title="Link another system (node) to this panel">+ Link</button></div>
       <nav id="serverList"></nav>
-      <div class="theme-corner">
-        <div class="appearance-tools">
-        <button type="button" class="theme-btn" id="btnTheme" title="Change colours" aria-label="Change colours" aria-expanded="false"></button>
-          <button type="button" class="small appearance-button" id="panelAppearance" aria-pressed="false" title="Switch to Neon UI">
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4M18 4h4"/></svg>
-            <span id="panelAppearanceLabel">Classic UI</span>
-          </button>
-        </div>
-        <span class="credit" title="Server Forge's first user, and the tester who has helped shape it from the start. Thank you!">🍺 Special thanks to <b>Smart74</b>, first user &amp; tester</span>
-        <div class="theme-pop" id="themePop" hidden>
-          <label for="themeHue">Colour</label>
-          <input type="range" id="themeHue" min="0" max="359" step="1" class="hue-slider">
-          <div class="theme-swatches" id="themeSwatches"></div>
-          <button type="button" class="small ghost" id="themeReset">Reset to default blue</button>
-          <div class="appearance-motion">
-            <label class="toggle"><input type="checkbox" id="panelMotion"> Animate Neon UI</label>
-            <p class="muted small-text" id="appearanceStatus" role="status">Classic UI uses fewer resources.</p>
-          </div>
-        </div>
-      </div>
     </aside>
 
     <main id="main">
-      <div id="emptyState" class="empty-state">
-        <h2>No server selected</h2>
-        <p class="muted">Add a server to get started, or pick one from the list.</p>
+      <!-- Fleet home: shown when no server is open. Each system branches off this panel with its CPU/RAM and servers. -->
+      <div id="emptyState" class="fleet">
+        <div class="fleet-hub" id="fleetHub"></div>
+        <div class="fleet-trunk" aria-hidden="true"></div>
+        <div class="fleet-systems" id="fleetSystems"></div>
+        <p class="muted fleet-empty" id="fleetEmpty" hidden>No servers yet. Use <b>+ New server</b> to create one, or <b>Import</b> one you already have.</p>
       </div>
 
       <div id="storageView" hidden>
@@ -126,22 +144,24 @@
           </div>
           <p id="svUpdateStep"></p>
         </section>
-        <div class="server-head">
+        <div class="server-head" id="svHead">
           <span id="svIcon"></span>
-          <div>
-            <div class="server-title"><span id="svName"></span> <span class="tag" id="svGame"></span></div>
-            <div class="conn-strip" id="svConn"></div>
-            <div class="muted small-text" id="svMeta"></div>
+          <div class="sv-main">
+            <div class="server-title"><span id="svName"></span> <span class="pill" id="svStatus"></span> <span class="tag" id="svGame" hidden></span></div>
+            <div class="sv-sub" id="svMeta"></div>
           </div>
-          <span class="pill" id="svStatus"></span>
-          <div class="spacer"></div>
-          <button class="ghost" data-perm="files.view" id="btnServerFiles" title="Browse and edit this server's files">📁 Files</button>
-          <button class="ghost" data-perm="server.delete" id="btnMove" title="Move this server, with its world, mods, settings and backups, to another system" hidden>⇄ Move…</button>
           <div class="controls">
-            <button class="green" data-perm="control.start" id="btnStart">Start</button>
-            <button class="red" data-perm="control.stop" id="btnStop">Stop</button>
-            <button class="blue" data-perm="control.restart" id="btnRestart">Restart</button>
-            <button class="ghost" data-perm="control.restart" id="btnCountdown" title="Warn players in-game, then restart or stop" hidden>⏱ Countdown…</button>
+            <button class="green" data-perm="control.start" id="btnStart">▶ Start</button>
+            <button data-perm="control.restart" id="btnRestart">↻ Restart</button>
+            <button class="stop" data-perm="control.stop" id="btnStop">■ Stop</button>
+            <button data-perm="server.delete" id="btnMove" title="Move this server, with its world, mods, settings and backups, to another system" hidden>⇄ Move</button>
+            <div class="more-wrap">
+              <button type="button" id="btnMore" title="More" aria-label="More" aria-expanded="false">⋯</button>
+              <div class="top-pop more-pop" id="morePop" hidden>
+                <button type="button" class="up-item" data-perm="files.view" id="btnServerFiles" title="Browse and edit this server's files">📁 Files</button>
+                <button type="button" class="up-item" data-perm="control.restart" id="btnCountdown" title="Warn players in-game, then restart or stop" hidden>⏱ Countdown…</button>
+              </div>
+            </div>
           </div>
         </div>
         <div class="countdown-banner" id="svCountdown" hidden>
@@ -172,6 +192,24 @@
         </div>
 
         <div class="tab" id="tab-overview">
+          <div class="conn-strip ov-conn" id="svConn"></div>
+          <section class="card ov-now">
+            <h3>Right now</h3>
+            <div class="kv">
+              <div><b id="ovNowPlayers">–</b><small>players online</small></div>
+              <div><b id="ovNowUp">–</b><small>up for</small></div>
+              <div><b id="ovNowCpu">–</b><small>CPU</small></div>
+              <div><b id="ovNowRam">–</b><small>RAM</small></div>
+            </div>
+          </section>
+          <section class="card ov-quick" id="ovQuick" data-perm="console.view">
+            <h3>Quick console</h3>
+            <div class="console quick-console" id="ovConsole"></div>
+            <form class="quick-cmd" id="ovCmdForm" data-perm="console.command" hidden>
+              <input id="ovCmdInput" autocomplete="off" spellcheck="false" placeholder="Type a command, e.g. say Restart in 10 minutes" aria-label="Command">
+              <button class="primary" type="submit">Send</button>
+            </form>
+          </section>
           <section class="card job-card" id="jobCard" hidden>
             <div class="job-head">
               <h3 id="jobTitle">Installing</h3>
@@ -277,7 +315,7 @@
             <div data-perm="properties.edit">
               <h4 class="section-label">Add a server</h4>
               <div class="form-grid">
-                <div><label for="networkPick">Server Forge server</label><select id="networkPick"></select></div>
+                <div><label for="networkPick">HAMR server</label><select id="networkPick"></select></div>
                 <div><label for="networkName">Name in BungeeCord</label><input id="networkName" maxlength="32" spellcheck="false"></div>
                 <div><label for="networkAddress">Address</label><input id="networkAddress" placeholder="host:port" spellcheck="false"></div>
               </div>
@@ -307,7 +345,7 @@
               <div class="backup-head">
                 <div>
                   <h3>Profiles</h3>
-                  <p class="muted small-text">Several setups on one server: each profile is a world plus which mods are on (or vanilla, with the mod loader off). Switching sets both; players' SF Mod Manager follows the active profile's mods by itself. The active profile remembers changes you make.</p>
+                  <p class="muted small-text">Several setups on one server: each profile is a world plus which mods are on (or vanilla, with the mod loader off). Switching sets both; players' HAMR Mods follows the active profile's mods by itself. The active profile remembers changes you make.</p>
                 </div>
                 <div class="spacer"></div>
                 <button type="button" data-perm="settings.edit" id="btnNewProfile">New profile…</button>
@@ -382,7 +420,7 @@
             <section class="danger-zone" data-perm="server.delete">
               <div>
                 <h3>Delete this server</h3>
-                <p class="muted">Remove it from Server Forge, and optionally delete its files and backups too. The server must be stopped.</p>
+                <p class="muted">Remove it from HAMR, and optionally delete its files and backups too. The server must be stopped.</p>
               </div>
               <button type="button" class="red" id="btnDelete">Delete server…</button>
             </section>
@@ -483,7 +521,7 @@
               <div>
                 <div id="addonStatus"></div>
                 <h3 id="addonAddTitle">Add an addon</h3>
-                <p class="muted" id="addonAddHelp">Drop a <b>.mcaddon</b> or <b>.mcpack</b> here, or choose a file. Server Forge installs its behavior and resource packs and adds them to the world.</p>
+                <p class="muted" id="addonAddHelp">Drop a <b>.mcaddon</b> or <b>.mcpack</b> here, or choose a file. HAMR installs its behavior and resource packs and adds them to the world.</p>
               </div>
             </div>
             <label class="drop-zone" id="addonDrop" for="addonFile">
@@ -523,7 +561,7 @@
               <h3>Share mods with players</h3>
               <label class="toggle"><input type="checkbox" id="shareEnabled"> Sharing on</label>
             </div>
-            <p class="muted" id="shareIntro">Players install <b>SF Mod Manager</b>, paste this link once, and their game gets the same mods as this server: new mods are added, updated mods are updated and removed mods are removed (their own extra mods are left alone). "Server only" mods aren't shared.</p>
+            <p class="muted" id="shareIntro">Players install <b>HAMR Mods</b>, paste this link once, and their game gets the same mods as this server: new mods are added, updated mods are updated and removed mods are removed (their own extra mods are left alone). "Server only" mods aren't shared.</p>
             <div class="share-link">
               <span class="muted small">Player download:</span>
               <code id="clientDownloadUrl">https://github.com/CorruptedVariant/sf-mod-manager-releases/releases/latest</code>
@@ -629,7 +667,7 @@
             <div class="chat-relay-row">
               <div>
                 <h3>Chat relay <span class="pill-mini" id="chatRelayState"></span></h3>
-                <p class="muted small-text" id="chatRelayHelp">Bedrock servers don't record chat. Turning this on adds a small Server Forge pack to the world that passes chat to the panel (it only reads messages). Takes effect when the server starts or restarts.</p>
+                <p class="muted small-text" id="chatRelayHelp">Bedrock servers don't record chat. Turning this on adds a small HAMR pack to the world that passes chat to the panel (it only reads messages). Takes effect when the server starts or restarts.</p>
               </div>
               <div class="chat-relay-actions" data-perm="addons.manage">
                 <label class="inline-label" for="chatModuleVersion">Scripting version</label>
@@ -692,7 +730,7 @@
                 <button class="primary" id="btnNewTask">+ New task</button>
               </div>
             </div>
-            <p class="muted small-text">Tasks run on this system's clock while Server Forge is running (the service keeps running when you close the window).</p>
+            <p class="muted small-text">Tasks run on this system's clock while HAMR is running (the service keeps running when you close the window).</p>
             <div class="task-list" id="taskList"></div>
           </section>
         </div>
@@ -719,7 +757,7 @@
       </div>
       <div id="aiView" hidden>
         <div class="server-head">
-          <div class="server-title">SF Assistant</div>
+          <div class="server-title">HAMR Assistant</div>
           <div class="tabs ai-tabs" id="aiTabs">
             <button class="tab active" data-aitab="chat">Assistant</button>
             <button class="tab" data-aitab="helper" data-aimanage>Player helper</button>
@@ -753,7 +791,7 @@
               <button class="small red ghost" id="btnAiDelete">Delete</button>
             </div>
             <div class="ai-messages" id="aiMessages">
-              <div class="ai-empty muted" id="aiEmpty">Start a new chat. The AI can only use Server Forge itself, with your permissions: it can read consoles, files and settings, run commands, and start or stop servers you're allowed to.</div>
+              <div class="ai-empty muted" id="aiEmpty">Start a new chat. The AI can only use HAMR itself, with your permissions: it can read consoles, files and settings, run commands, and start or stop servers you're allowed to.</div>
             </div>
             <div class="ai-limits muted small-text" id="aiLimits"></div>
             <form class="ai-input" id="aiForm" hidden>
@@ -770,7 +808,7 @@
         <div id="aiHelperPane" hidden>
           <section class="card">
             <h3>Player helper</h3>
-            <p class="muted">Players put the trigger word in chat (in capitals) to ask the AI about the server. Answers go to whoever asked, or to everyone if you choose that under "Who sees replies". The AI gets no tools: it can only reply, read the documents you give it, or ask for a console command, and Server Forge checks every command against fixed rules. Staff are checked live (Xbox ID, staff tag, operator) before they get more. Minecraft Bedrock servers on this system, with the chat relay on.</p>
+            <p class="muted">Players put the trigger word in chat (in capitals) to ask the AI about the server. Answers go to whoever asked, or to everyone if you choose that under "Who sees replies". The AI gets no tools: it can only reply, read the documents you give it, or ask for a console command, and HAMR checks every command against fixed rules. Staff are checked live (Xbox ID, staff tag, operator) before they get more. Minecraft Bedrock servers on this system, with the chat relay on.</p>
             <div class="with-button"><label class="ai-field">Server <select id="hlpServer"></select></label></div>
           </section>
           <div id="hlpBody" hidden>
@@ -804,7 +842,7 @@
               <h4>Facts about the people here</h4>
               <textarea id="hlpFacts" rows="3" placeholder="One per line, e.g. Steve owns the server."></textarea>
               <details class="hlp-discord">
-                <summary>Questions from Discord (through a relay bot's Server Forge API key)</summary>
+                <summary>Questions from Discord (through a relay bot's HAMR API key)</summary>
                 <div class="ai-grid">
                   <label>Relay bot's API key id <input id="hlpDcKey" placeholder="key id from Settings → API keys"></label>
                   <label>Owner Discord ids (no restrictions) <input id="hlpDcOwners" placeholder="123456789012345678, …"></label>
@@ -891,7 +929,7 @@
         <div id="aiAccountsPane" hidden>
           <section class="card">
             <h3>AI features</h3>
-            <label class="toggle"><input type="checkbox" id="aiEnabled"> AI features on (the SF Assistant and the player helper)</label>
+            <label class="toggle"><input type="checkbox" id="aiEnabled"> AI features on (the HAMR Assistant and the player helper)</label>
             <div class="ai-grid">
               <label>Who may use the assistant <select id="aiWho"><option value="admins">Admins (Panel settings permission)</option><option value="everyone">Everyone signed in</option></select></label>
               <label>Pause an account at 5-hour usage % <input type="number" id="aiMaxShort" min="1" max="100"></label>
@@ -899,7 +937,7 @@
               <label>Default account for new chats <select id="aiDefault"></select></label>
             </div>
             <button class="primary" id="btnAiSaveSettings">Save</button>
-            <p class="muted small-text">The assistant always acts with the permissions of the person chatting. Its AI has no tools of its own: no shell, no files outside Server Forge, no web.</p>
+            <p class="muted small-text">The assistant always acts with the permissions of the person chatting. Its AI has no tools of its own: no shell, no files outside HAMR, no web.</p>
           </section>
           <section class="card">
             <h3>Accounts</h3>
@@ -911,11 +949,11 @@
               <button class="small" id="btnAddClaudeSys">Use this system's Claude Code sign-in</button>
               <button class="small" id="btnAddCodexSys">Use this system's Codex sign-in</button>
             </div>
-            <p class="muted small-text">Signing in opens the Claude or ChatGPT website in a browser on the system running Server Forge, the same way AIDA does. Server Forge never sees your password or tokens; Claude Code and Codex keep them.</p>
+            <p class="muted small-text">Signing in opens the Claude or ChatGPT website in a browser on the system running HAMR, the same way AIDA does. HAMR never sees your password or tokens; Claude Code and Codex keep them.</p>
           </section>
           <section class="card">
             <h3>Connect other AI apps (MCP)</h3>
-            <p class="muted">Claude Desktop, Claude Code, ChatGPT/Codex, AIDA and other apps that support MCP can manage your servers through Server Forge. Make an API key in Settings → API keys with only the permissions the AI should have, then add this as a remote MCP server with the header <code>Authorization: Bearer &lt;your key&gt;</code>:</p>
+            <p class="muted">Claude Desktop, Claude Code, ChatGPT/Codex, AIDA and other apps that support MCP can manage your servers through HAMR. Make an API key in Settings → API keys with only the permissions the AI should have, then add this as a remote MCP server with the header <code>Authorization: Bearer &lt;your key&gt;</code>:</p>
             <div class="addr" id="aiMcpUrl"></div>
             <pre class="mono small-text" id="aiMcpExample"></pre>
           </section>
@@ -928,10 +966,11 @@
           <div class="spacer"></div>
           <button class="ghost" id="btnCloseSettings">Back to servers</button>
         </div>
+        <p class="settings-thanks">🍺 Special thanks to <b>Smart74</b>, HAMR's first user and tester, who has helped shape it from the very start. Thank you!</p>
 
         <section class="card" data-global="panel.settings" id="aiSettingsCard">
           <h3>AI</h3>
-          <p class="muted">Lets Claude or ChatGPT help from inside Server Forge (the SF Assistant), answer players' questions in game (the player helper), and lets other AI apps connect over MCP. Off until you turn it on.</p>
+          <p class="muted">Lets Claude or ChatGPT help from inside HAMR (the HAMR Assistant), answer players' questions in game (the player helper), and lets other AI apps connect over MCP. Off until you turn it on.</p>
           <div class="btn-row"><label class="toggle"><input type="checkbox" id="aiSettingsToggle"> AI features on</label><button class="small" id="btnAiOpenFromSettings">Open AI settings</button></div>
         </section>
 
@@ -949,7 +988,7 @@
             <button class="primary" id="btnRemoteSave">Apply</button>
           </div>
           </div>
-          <p class="muted small-text" id="remoteContainerHelp" hidden>This Server Forge runs in a container, so remote access is always on: it's how you reach this page. Its port and firewall are set in the container's settings (TrueNAS: Apps → server-forge → Edit).</p>
+          <p class="muted small-text" id="remoteContainerHelp" hidden>This HAMR runs in a container, so remote access is always on: it's how you reach this page. Its port and firewall are set in the container's settings (TrueNAS: Apps → server-forge → Edit).</p>
           <div id="remoteStatus" class="remote-status"></div>
           <div class="remote-help" id="remoteFirewallRow">
             <button class="small" id="btnFirewall">Allow through Windows Firewall…</button>
@@ -959,11 +998,11 @@
             That is expected: continue to the site. Only accounts with "Remote login" ticked can log in remotely.</p>
         </section>
 
-        <section class="card" data-global="panel.settings">
+        <section class="card" data-global="panel.settings" id="nodesCard">
           <h3>Nodes (other systems) <span class="count" id="nodeCount"></span></h3>
-          <p class="muted">Manage servers on other systems from this panel. On the other system, open Server Forge → Settings → <b>Use this system as a node</b>, copy the code, and paste it here.
+          <p class="muted">Manage servers on other systems from this panel. On the other system, open HAMR → Settings → <b>Use this system as a node</b>, copy the code, and paste it here.
             Their servers then show in the list on the left, grouped by system. If that system also runs Tavern Vault in node mode, its <b>Storage</b> shows there too (no extra code needed).
-            A system with only Tavern Vault (no Server Forge) can be added too: Tavern Vault → Settings → Node mode makes its own code (thvault://…) to paste here.</p>
+            A system with only Tavern Vault (no HAMR) can be added too: Tavern Vault → Settings → Node mode makes its own code (thvault://…) to paste here.</p>
           <div id="nodeList" class="node-list"></div>
           <div class="with-button">
             <input id="nodeCode" placeholder="thnode://192.168.1.50:8191/th_…  or  thvault://…" spellcheck="false" autocomplete="off">
@@ -973,16 +1012,16 @@
 
         <section class="card" data-global="storage.view|panel.settings" id="storageCard">
           <h3>Storage (Tavern Vault)</h3>
-          <label class="toggle"><input type="checkbox" id="storageToggle"> Show storage (drive pools, SnapRAID, drive health) in Server Forge</label>
+          <label class="toggle"><input type="checkbox" id="storageToggle"> Show storage (drive pools, SnapRAID, drive health) in HAMR</label>
           <p class="muted"><b>This needs Tavern Vault</b>, a separate app, on each system that has the drives, with its <b>Node mode</b> turned on (Tavern Vault → Settings → Node mode).
             A system gets a <b>Storage</b> entry in the list on the left only when Tavern Vault is connected there; systems without it show nothing.</p>
-          <p class="muted">Turn this on here to see storage, and also in Server Forge on each node whose storage you want to see from here. Nodes need no new code: storage comes through the same node link as their servers (Nodes, above). Tavern Vault doesn't need to be on this panel's own system.</p>
+          <p class="muted">Turn this on here to see storage, and also in HAMR on each node whose storage you want to see from here. Nodes need no new code: storage comes through the same node link as their servers (Nodes, above). Tavern Vault doesn't need to be on this panel's own system.</p>
           <div id="storageSystems" class="storage-systems"></div>
         </section>
 
         <section class="card" data-global="panel.settings" id="nodeCodeCard">
           <h3>Use this system as a node</h3>
-          <p class="muted">Lets a Server Forge on another system (e.g. your main system) manage this system's servers. Needs Remote access on (above).
+          <p class="muted">Lets a HAMR on another system (e.g. your main system) manage this system's servers. Needs Remote access on (above).
             The code holds a key that can run this system's servers and, if Tavern Vault is in node mode here, see and manage its storage (but not manage users or settings): treat it like a password, and don't paste it into chats.</p>
           <div class="btn-row"><button id="btnNodeCode">Make a node code</button><span class="muted small-text" id="nodeCodeStatus"></span></div>
           <div class="with-button" id="nodeCodeBox" hidden>
@@ -991,13 +1030,13 @@
           </div>
         </section>
 
-        <section class="card" data-global="panel.settings">
+        <section class="card" data-global="panel.settings" id="backupCopiesCard">
           <h3>Backup copies</h3>
-          <p class="muted">Also copy every backup to another drive, a NAS or a network share (e.g. <b>A:\Server Forge Backups</b>), so worlds survive if this system's disk fails.
+          <p class="muted">Also copy every backup to another drive, a NAS or a network share (e.g. <b>A:\HAMR Backups</b>), so worlds survive if this system's disk fails.
             Each server gets its own folder there. Copies older than the limit are removed, but the newest 3 per server always stay.</p>
           <div class="remote-row">
             <label class="toggle"><input type="checkbox" id="bcEnabled"> Copy backups</label>
-            <input id="bcFolder" placeholder="A:\Server Forge Backups" spellcheck="false" class="folder-input">
+            <input id="bcFolder" placeholder="A:\HAMR Backups" spellcheck="false" class="folder-input">
             <label for="bcKeep" class="inline-label">Keep</label>
             <input id="bcKeep" type="number" min="1" max="3650" class="port-input">
             <span class="muted">days</span>
@@ -1011,7 +1050,7 @@
         </section>
 
         <section class="card" data-global="panel.settings" id="panelUpdateCard">
-          <h3>Update Server Forge</h3>
+          <h3>Update HAMR</h3>
           <div id="appUpdateInfo"><p class="muted">Checking for updates…</p></div>
           <div class="btn-row">
             <button class="primary" id="btnInstallUpdate" hidden>Install update</button>
@@ -1024,7 +1063,7 @@
             <span id="updateFileHelp" hidden>"Update from file" installs an installer you already have (any version, including going back).</span></p>
         </section>
 
-        <section class="card" data-global="users.manage">
+        <section class="card" data-global="users.manage" id="usersCard">
           <div class="installed-head">
             <h3>Users <span class="count" id="userCount"></span></h3>
             <input id="userSearch" class="search-input" placeholder="Search users…">
@@ -1034,7 +1073,7 @@
           <div class="user-list" id="usersBody"></div>
         </section>
 
-        <section class="card" data-global="users.manage">
+        <section class="card" id="apiKeysCard" data-global="users.manage">
           <div class="installed-head">
             <h3>API keys <span class="count" id="keyCount"></span></h3>
             <button class="primary" id="btnAddKey">+ Create key</button>
@@ -1076,7 +1115,7 @@
           </div>
           <p class="muted small-text" id="factorioStatus"></p>
           <div id="cfIntegration" hidden>
-            <p class="muted">CurseForge: lets you search and install mods and Bedrock addons from CurseForge inside Server Forge.
+            <p class="muted">CurseForge: lets you search and install mods and Bedrock addons from CurseForge inside HAMR.
               Get a free API key at <a href="https://console.curseforge.com/" target="_blank" rel="noopener">console.curseforge.com</a>
               and paste it here. It's stored only on this system.</p>
             <div class="with-button">
@@ -1090,18 +1129,25 @@
 
         <section class="card" data-global="users.manage">
           <h3>API reference</h3>
-          <p class="muted">Send the key in a header with every request: <code>Authorization: Bearer th_…</code> (or <code>X-Api-Key: th_…</code>). Keys made before the Server Forge rename start with <code>gsp_</code> and still work.
+          <p class="muted">Send the key in a header with every request: <code>Authorization: Bearer hamr_…</code> (or <code>X-Api-Key: hamr_…</code>). Keys made before the rename to HAMR start with <code>th_</code> or <code>gsp_</code> and work until <span class="legacy-until">April 3, 2027</span>.
             Use <code id="apiBase">http://127.0.0.1:8190</code> on this system, or the remote address (<code>https://…</code>) from elsewhere. Bodies are JSON (<code>Content-Type: application/json</code>).
             Each request needs the permission shown, on that server (or all servers) for the key; the owner can do everything.</p>
           <input id="apiSearch" class="search-input" placeholder="Filter requests…">
           <div id="apiRef" class="api-ref"></div>
           <p class="muted small-text">Examples:<br>
-            <code>curl -H "Authorization: Bearer th_…" http://127.0.0.1:8190/api/servers</code><br>
-            <code>curl -X POST -H "Authorization: Bearer th_…" -H "Content-Type: application/json" -d "{\"command\":\"say hi\"}" http://127.0.0.1:8190/api/servers/{id}/command</code><br>
+            <code>curl -H "Authorization: Bearer hamr_…" http://127.0.0.1:8190/api/servers</code><br>
+            <code>curl -X POST -H "Authorization: Bearer hamr_…" -H "Content-Type: application/json" -d "{\"command\":\"say hi\"}" http://127.0.0.1:8190/api/servers/{id}/command</code><br>
             Live updates: <code>GET /api/events</code> is a Server-Sent Events stream (<code>server</code>, <code>line</code> and <code>removed</code> events) for everything the key can see.</p>
         </section>
       </div>
     </main>
+
+    <!-- The side panel (VAYTA's project panel): "Needs you" on the fleet home, live players on a server. Hides to a tab. -->
+    <aside class="side-panel" id="sidePanel" aria-label="Side panel">
+      <div class="sp-bar"><span class="sp-title" id="spTitle">Needs you</span><button type="button" class="small ghost" id="btnSpPop" title="Open this panel in its own window">Pop out</button><button type="button" class="small ghost" id="btnSpHide" title="Hide this panel">Hide ›</button></div>
+      <div class="sp-body" id="spBody"></div>
+    </aside>
+    <button type="button" class="sp-show" id="btnSpShow" hidden title="Show the side panel"><span id="spShowLabel">Needs you</span></button>
   </div>
 </section>
 
@@ -1159,39 +1205,51 @@
   <div class="dialog-body">
     <div class="rebrand-content">
     <p class="rebrand-kicker">A new name for the app you know</p>
-    <h2 id="rebrandTitle" tabindex="-1">Tavern Host is now Server Forge</h2>
-    <p id="rebrandLead" class="rebrand-lead">This is the same application you've been using, with a new name and look.</p>
-    <div class="rebrand-identities" aria-label="Tavern Host has been renamed to Server Forge">
-      <div class="rebrand-identity is-old"><img src="/rebrand-tavern-host.svg" alt="Original Tavern Host tankard icon"><strong>Tavern Host</strong><small>The name you know</small></div>
+    <h2 id="rebrandTitle" tabindex="-1">Server Forge is now HAMR</h2>
+    <p id="rebrandLead" class="rebrand-lead">This is the same application you've been using, with a new name, a new layout and a new logo.</p>
+    <div class="rebrand-identities" aria-label="Server Forge has been renamed to HAMR">
+      <div class="rebrand-identity is-old"><img src="/rebrand-server-forge.svg" alt="The old Server Forge server and hammer icon"><strong>Server Forge</strong><small>The name you know</small></div>
       <span class="rebrand-arrow" aria-hidden="true">→</span>
-      <div class="rebrand-identity is-new"><img src="/logo.svg" alt="Server Forge server and hammer icon"><strong>Server Forge</strong><small>The same app, renamed</small></div>
+      <div class="rebrand-identity is-new"><img src="/logo.svg" alt="HAMR twin server racks icon"><strong>HAMR</strong><small>The same app, renamed</small></div>
     </div>
     <div class="rebrand-explanation">
       <h3>Why the new name?</h3>
-      <p>Server Forge better describes what the app does: create, host and manage game servers across your own PCs. It continues Tavern Host's development under a name that fits its growing range of games and tools.</p>
+      <p>HAMR stands for <b>Hosting And Mod Relay</b>: it hosts your game servers across your own PCs and relays their mods to your players. The logo is two server racks linked together, and its lights show your first 12 servers as they run.</p>
       <h3>Your setup stays with you</h3>
-      <ul><li>Your servers, worlds, accounts and settings are kept.</li><li>Your mods, backups and connected PCs stay in place.</li><li>You continue using the same app, from the same developer.</li></ul>
-      <p>The player companion has a new name too: <strong>Tavern Client Mod Manager is now SF Mod Manager</strong>.</p>
+      <ul><li>Your servers, worlds, accounts and settings are kept.</li><li>Your mods, backups and linked systems stay in place.</li><li>You continue using the same app, from the same developer.</li></ul>
+      <p>The player app has a new name too: <strong>SF Mod Manager is now HAMR Mods</strong>.</p>
+      <h3>New link codes</h3>
+      <p>Node codes, API keys and mod links now start with <code>hamr</code> instead of <code>th</code> or <code>sf</code>. The old ones keep working until <b id="rebrandLegacyUntil">April 3, 2027</b>. If you still use any, HAMR lists them after each update and can replace most of them for you.</p>
     </div>
     <section class="rebrand-release" aria-labelledby="rebrandReleaseTitle">
-      <h3 id="rebrandReleaseTitle">What's new in Server Forge <span id="rebrandReleaseVersion">0.9.0</span></h3>
+      <h3 id="rebrandReleaseTitle">What's new in HAMR <span id="rebrandReleaseVersion">0.15.0</span></h3>
       <div id="rebrandReleaseBody" class="whats-new"></div>
       <a class="small-text" href="https://github.com/CorruptedVariant/server-forge/releases" target="_blank" rel="noopener">All releases</a>
     </section>
     </div>
-    <div class="rebrand-footer"><p id="rebrandCountdown" role="status">Please take a moment to read about the new name.</p><button type="button" class="primary" id="rebrandContinue" disabled>Continue in 10 seconds</button></div>
+    <div class="rebrand-footer"><p id="rebrandCountdown" role="status">Please take a moment to read about the new name.</p><button type="button" id="rebrandTour" disabled>Show me around</button><button type="button" class="primary" id="rebrandContinue" disabled>Continue in 10 seconds</button></div>
+  </div>
+</dialog>
+
+<dialog id="legacyDialog" class="wide-dialog" aria-labelledby="legacyTitle">
+  <div class="dialog-body">
+    <h2 id="legacyTitle">Some links still use old codes</h2>
+    <p class="muted" id="legacyLead">These were made before the rename to HAMR and start with <code>th</code> or <code>sf</code>. They keep working until <b id="legacyUntil"></b>, then they stop. Replace them before then.</p>
+    <div id="legacyBody" class="legacy-list"></div>
+    <p class="muted small-text">HAMR asks once after each update while any of these are left. You'll also find them under <b>Needs you</b> on the Fleet page.</p>
+    <div class="form-actions"><div class="spacer"></div><button class="primary" id="legacyClose">Remind me next update</button></div>
   </div>
 </dialog>
 
 <dialog id="channelNoticeDialog" aria-labelledby="channelNoticeTitle">
   <div class="dialog-body">
     <h2 id="channelNoticeTitle">Why the Release pill is gone</h2>
-    <p>Next to the version number, Server Forge used to show two pills: <span class="build-badge release-old">Release</span> and <span class="build-badge beta">Beta</span>. Now it only shows <span class="build-badge beta">Beta</span>.</p>
+    <p>Next to the version number, HAMR used to show two pills: <span class="build-badge release-old">Release</span> and <span class="build-badge beta">Beta</span>. Now it only shows <span class="build-badge beta">Beta</span>.</p>
     <ul class="channel-notice">
-      <li><b>Every version so far has been a beta.</b> The Release pill only meant "this is the installed copy, not a test copy", but it looked like a finished, stable release. Server Forge hasn't reached 1.0.0 yet, so that was misleading.</li>
+      <li><b>Every version so far has been a beta.</b> The Release pill only meant "this is the installed copy, not a test copy", but it looked like a finished, stable release. HAMR hasn't reached 1.0.0 yet, so that was misleading.</li>
       <li><b>Nothing changes for you.</b> Updates keep coming the same way and from the same place as before. The Beta channel is the one you've been on all along.</li>
       <li><b>Release arrives with 1.0.0.</b> From then on, updates come from the Release channel by default, and you can choose to get Beta updates too.</li>
-      <li>The same goes for SF Mod Manager.</li>
+      <li>The same goes for HAMR Mods.</li>
     </ul>
     <div class="form-actions"><div class="spacer"></div><button class="primary" id="channelNoticeClose">Got it</button></div>
   </div>
@@ -1203,7 +1261,7 @@
     <div id="whatsNewBody" class="whats-new"></div>
     <div class="form-actions">
       <a href="https://github.com/CorruptedVariant/server-forge/releases" target="_blank" rel="noopener" class="small-text">All releases</a>
-      <div class="spacer"></div><button class="primary" id="whatsNewClose">Got it</button>
+      <div class="spacer"></div><button id="whatsNewTour">Show me around</button><button class="primary" id="whatsNewClose">Got it</button>
     </div>
   </div>
 </dialog>
@@ -1245,7 +1303,7 @@
   <div class="dialog-body">
     <h2 id="msTitle"></h2>
     <p class="muted small-text" id="msSub"></p>
-    <p class="muted small-text">Changes are used when the server (re)starts. <span id="msShareHelp"><b>To players</b>: players' SF Mod Manager sets that setting to the server's value in their own game every time it syncs, for settings that work on the player's side (for example Server devcommands' automatic god mode for admins). Anyone with the share link can see those values, so don't send passwords or keys.</span><span id="msReadOnlyHelp"> Greyed-out settings (lists, multi-line values) can't be changed here: edit the file in the Files tab.</span></p>
+    <p class="muted small-text">Changes are used when the server (re)starts. <span id="msShareHelp"><b>To players</b>: players' HAMR Mods sets that setting to the server's value in their own game every time it syncs, for settings that work on the player's side (for example Server devcommands' automatic god mode for admins). Anyone with the share link can see those values, so don't send passwords or keys.</span><span id="msReadOnlyHelp"> Greyed-out settings (lists, multi-line values) can't be changed here: edit the file in the Files tab.</span></p>
     <div class="ms-tools">
       <input id="msFilter" type="search" placeholder="Filter settings…" autocomplete="off" spellcheck="false">
       <label class="toggle" id="msOnlySharedRow"><input type="checkbox" id="msOnlyShared"> Only the ones sent to players</label>
@@ -1257,8 +1315,8 @@
 
 <dialog id="aboutDialog">
   <div class="dialog-body about">
-    <h2><img src="/logo.svg" alt="" width="32" height="32"> Server Forge <span class="muted" id="aboutVersion"></span></h2>
-    <p><span class="build-badge beta">Beta</span> Server Forge is actively being worked on and updates are frequent. If something goes wrong, please report it.</p>
+    <h2><img src="/logo.svg" alt="" width="32" height="32"> HAMR <span class="muted" id="aboutVersion"></span></h2>
+    <p><span class="build-badge beta">Beta</span> HAMR is actively being worked on and updates are frequent. If something goes wrong, please report it.</p>
     <div class="about-links">
       <a class="button-like" id="aboutReport" href="https://github.com/CorruptedVariant/server-forge/issues/new/choose" target="_blank" rel="noopener">Report a problem</a>
       <a class="button-like" href="https://github.com/CorruptedVariant/server-forge/issues" target="_blank" rel="noopener">Known problems</a>
@@ -1344,7 +1402,7 @@
 <dialog id="deleteDialog">
   <form id="deleteForm" class="dialog-body">
     <h2>Delete <span id="delName"></span>?</h2>
-    <p>It will be removed from Server Forge along with its tasks, player history and statistics.</p>
+    <p>It will be removed from HAMR along with its tasks, player history and statistics.</p>
     <label class="toggle"><input type="checkbox" id="delFiles"> Also delete the server folder</label>
     <p class="muted mono small-path" id="delFolder"></p>
     <label class="toggle"><input type="checkbox" id="delBackups"> Also delete its backups</label>
@@ -1355,7 +1413,7 @@
     </div>
     <p class="error" id="deleteError"></p>
     <div class="form-actions">
-      <button class="red" type="submit" id="delSubmit">Remove from Server Forge</button>
+      <button class="red" type="submit" id="delSubmit">Remove from HAMR</button>
       <button type="button" class="ghost" id="deleteCancel">Cancel</button>
     </div>
   </form>
@@ -1404,7 +1462,7 @@
 <dialog id="newDialog" class="wide-dialog">
   <form id="newForm" class="dialog-body">
     <h2>New server</h2>
-    <p class="muted">Server Forge downloads the official server software for you. It can take a few minutes.</p>
+    <p class="muted">HAMR downloads the official server software for you. It can take a few minutes.</p>
     <div id="newSystemWrap" hidden>
       <label for="newSystem">System</label>
       <select id="newSystem"></select>

@@ -42,7 +42,7 @@ async function ensureCertificate(): Promise<{ pfx: Buffer; passphrase: string }>
   const script = [
     '$ErrorActionPreference = "Stop"',
     '$names = $env:PANEL_CERT_NAMES -split ","',
-    '$cert = New-SelfSignedCertificate -DnsName $names -CertStoreLocation Cert:\\CurrentUser\\My -NotAfter (Get-Date).AddYears(5) -KeyExportPolicy Exportable -FriendlyName "Server Forge remote access"',
+    '$cert = New-SelfSignedCertificate -DnsName $names -CertStoreLocation Cert:\\CurrentUser\\My -NotAfter (Get-Date).AddYears(5) -KeyExportPolicy Exportable -FriendlyName "HAMR remote access"',
     '$pw = ConvertTo-SecureString -String $env:PANEL_CERT_PASS -Force -AsPlainText',
     'Export-PfxCertificate -Cert $cert -FilePath $env:PANEL_CERT_PATH -Password $pw | Out-Null',
     'Remove-Item -Path ("Cert:\\CurrentUser\\My\\" + $cert.Thumbprint)',
@@ -63,7 +63,7 @@ async function linuxCertificate(names: string[], passphrase: string, pfxPath: st
     const key = path.join(tmp, 'key.pem');
     const cert = path.join(tmp, 'cert.pem');
     const san = names.map((n) => (/^[\d.]+$/.test(n) ? `IP:${n}` : `DNS:${n}`)).join(',');
-    await execFileAsync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1825', '-subj', '/CN=Server Forge remote access', '-addext', `subjectAltName=${san}`], { timeout: 60_000 });
+    await execFileAsync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1825', '-subj', '/CN=HAMR remote access', '-addext', `subjectAltName=${san}`], { timeout: 60_000 });
     await execFileAsync('openssl', ['pkcs12', '-export', '-inkey', key, '-in', cert, '-out', pfxPath, '-passout', 'env:PANEL_CERT_PASS'], { env: { ...process.env, PANEL_CERT_PASS: passphrase }, timeout: 60_000 });
     chmodSync(pfxPath, 0o600);
     writeFileSync(dataPath('remote-cert.fp'), new X509Certificate(readFileSync(cert)).fingerprint256);
@@ -123,7 +123,7 @@ export function remoteStatus(config: RemoteConfig) {
 
 /**
  * SHA-256 fingerprint of the remote-access certificate ("AB:CD:..."), or null before remote access was first turned on.
- * Share links carry it so other apps (Tavern Client Mod Manager) can trust this self-signed certificate and nothing else.
+ * Share links carry it so other apps (HAMR Mods) can trust this self-signed certificate and nothing else.
  */
 export async function certFingerprint(): Promise<string | null> {
   const fpPath = dataPath('remote-cert.fp');

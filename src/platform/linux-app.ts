@@ -1,5 +1,5 @@
 // The desktop apps on Linux: installing from an AppImage, and applying updates. An AppImage only exists while it runs
-// (it's mounted in a temporary folder), but Server Forge's background service and server runners must outlive the window.
+// (it's mounted in a temporary folder), but HAMR's background service and server runners must outlive the window.
 // So an AppImage acts like the Windows setup program: it copies the app to the user's home folder, adds it to the
 // applications menu, and starts that copy. This works the same on SteamOS, where only the home folder is writable.
 import { spawn, execFile } from 'node:child_process';
@@ -12,7 +12,7 @@ import { findOnPath } from './host.ts';
 export interface LinuxAppInfo {
   /** Folder and file name, e.g. "server-forge". */
   slug: string;
-  /** Name in menus, e.g. "Server Forge". */
+  /** Name in menus, e.g. "HAMR". */
   name: string;
   comment: string;
   version: string;

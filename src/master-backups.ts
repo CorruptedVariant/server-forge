@@ -174,7 +174,7 @@ export async function pullBackup(remote: string, kind: 'manual' | 'scheduled'): 
     const res = await nodeRequest(node, 'GET', `/api/servers/${sid}/backups/${encodeURIComponent(backup.id)}/download`, { timeoutMs: 0 });
     if ((res.statusCode ?? 500) >= 400) {
       res.resume();
-      throw new Error(res.statusCode === 404 ? `${node.name} runs an older Server Forge that can't send backups. Update it first.` : `${node.name} answered ${res.statusCode}.`);
+      throw new Error(res.statusCode === 404 ? `${node.name} runs an older HAMR that can't send backups. Update it first.` : `${node.name} answered ${res.statusCode}.`);
     }
     await pipeline(res, createWriteStream(tmp));
     const file = `${new Date(backup.createdAt).toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${kind}.zip`;
@@ -257,7 +257,7 @@ export async function sendBack(remote: string, id: string): Promise<{ file: stri
       data = JSON.parse(Buffer.concat(chunks).toString('utf-8'));
     } catch {}
     if ((res.statusCode ?? 500) >= 400) {
-      throw new Error(res.statusCode === 404 && !data.error ? `${node.name} runs an older Server Forge that can't receive backups. Update it first.` : (data.error ?? `${node.name} answered ${res.statusCode}.`));
+      throw new Error(res.statusCode === 404 && !data.error ? `${node.name} runs an older HAMR that can't receive backups. Update it first.` : (data.error ?? `${node.name} answered ${res.statusCode}.`));
     }
     setStatus(remote, { running: false, step: null, error: null });
     return { file: data.backup?.file ?? found.info.file };

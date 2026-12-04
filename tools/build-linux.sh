@@ -19,4 +19,7 @@ rm -rf release
 npm run -s "$1"
 mkdir -p "$SRC/release"
 cp release/*.AppImage release/*.deb release/*.rpm "$SRC/release/"
+# Copies under the names used before the rename to HAMR, so older Linux installs still find their update.
+for f in release/HAMR-Mods-*; do [ -e "$f" ] && cp "$f" "$SRC/release/SF-Mod-Manager-${f#release/HAMR-Mods-}"; done
+for f in release/HAMR-[0-9]*; do [ -e "$f" ] && cp "$f" "$SRC/release/Server-Forge-${f#release/HAMR-}"; done
 ls -la release | grep -E 'AppImage$|deb$|rpm$'

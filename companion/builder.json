@@ -1,12 +1,12 @@
 {
   "appId": "com.tavernhost.clientmodmanager",
-  "productName": "SF Mod Manager",
+  "productName": "HAMR Mods",
   "directories": {
     "output": "release"
   },
   "extraMetadata": {
     "name": "tavern-client-mod-manager",
-    "productName": "SF Mod Manager",
+    "productName": "HAMR Mods",
     "version": "0.7.1",
     "main": "companion/main.js"
   },
@@ -32,12 +32,12 @@
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
-    "shortcutName": "SF Mod Manager",
+    "shortcutName": "HAMR Mods",
     "runAfterFinish": true,
     "installerIcon": "companion/icon.ico",
     "uninstallerIcon": "companion/icon.ico",
     "license": "LICENSE",
-    "artifactName": "SF-Mod-Manager-Setup-${version}.exe"
+    "artifactName": "HAMR-Mods-Setup-${version}.exe"
   },
   "publish": null,
   "linux": {
@@ -50,7 +50,7 @@
     "executableName": "sf-mod-manager",
     "category": "Game",
     "maintainer": "CorruptedVariant <75761168+Volatile111@users.noreply.github.com>",
-    "artifactName": "SF-Mod-Manager-${version}-${arch}.${ext}",
+    "artifactName": "HAMR-Mods-${version}-${arch}.${ext}",
     "synopsis": "Keeps your mods matched to your game servers"
   },
   "rpm": {

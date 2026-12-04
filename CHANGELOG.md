@@ -1,5 +1,21 @@
 # Changelog
 
+## HAMR 0.15.0
+
+Server Forge is now HAMR, with a new layout, new colours and a live logo.
+
+- **New name: HAMR** (Hosting And Mod Relay), and the player app **SF Mod Manager is now HAMR Mods**. Your servers, worlds, accounts, settings, mods, backups and linked systems are kept, and updates arrive the same way. A one-time notice explains the change.
+- **New logo:** two linked server racks. Their 12 status lights show your first 12 servers in sidebar order: green running, amber starting or stopping, blue installing, red crashed, dark stopped. New app icons for HAMR and HAMR Mods.
+- **New layout:** a command bar with Fleet, Systems, Backups, Assistant, Updates and Accounts, a Find box (Ctrl+K) and rings for servers up and players online. A **Fleet** home shows every system with its CPU, RAM and servers. Servers sit on branch lines under each system in the sidebar. A side panel shows **Needs you** (crashes, offline systems, warnings, updates) or **Live** (players, chat and events for the open server); you can hide it or pop it out into its own window. Server pages have the status next to the name, actions on the right, and a Right now card and Quick console on Overview.
+- **"Show me around":** a short guided tour of where everything is now and why the name changed. It's offered on the rename notice and the What's new screen, and you can take it again any time from the account menu (top right).
+- **Colours:** the same three as VAYTA: **Neon blue** (the default), **Orange** and **Graphite** (violet to cyan), plus any colour from the wheel. Classic and Neon both get the new layout.
+- **Updates now follow the Beta channel:** until 1.0.0, HAMR offers every new Beta as soon as it's out (versions like 0.16.0-beta.1), not only full versions. Nothing to set: every copy before 1.0.0 is on Beta.
+- **New link codes:** node codes, API keys and mod links now start with `hamrnode://`, `hamr_` and `hamrmods://`, and the AI connector's tools are `hamr_*`. The old ones (`thnode://`, `th_`, `thmods://`, `sf_*`) keep working until **April 3, 2027**.
+  - **Node links renew themselves:** once both the main panel and a linked system run HAMR, the main panel swaps that link for a HAMR code by itself, with nothing to copy or press.
+  - After each update until then, HAMR lists any old codes it can't replace by itself (also under Needs you): linked systems still on Server Forge, API keys (**Replace** makes a new key with the same name and permissions) and players on the old SF Mod Manager.
+  - HAMR Mods converts saved mod links by itself. Players on the old SF Mod Manager are listed per server so you can ask them to update.
+  - A main panel on Server Forge can't read the new `hamrnode://` codes: update the main panel first.
+
 ## Server Forge 0.14.1
 
 Player helper replies can be shown to everyone.

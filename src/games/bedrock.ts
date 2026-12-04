@@ -183,10 +183,10 @@ const softwareField: SettingField = {
     ...(isLinux ? [] : [{
       value: 'endstone',
       label: 'Endstone (plugins)',
-      help: 'Endstone runs the Bedrock server with plugin support (Python and C++ plugins) and still loads addons. Server Forge downloads Python and Endstone itself. Endstone supports one Bedrock version at a time, so new Bedrock versions arrive with Endstone updates, usually a few days after Mojang releases them.',
+      help: 'Endstone runs the Bedrock server with plugin support (Python and C++ plugins) and still loads addons. HAMR downloads Python and Endstone itself. Endstone supports one Bedrock version at a time, so new Bedrock versions arrive with Endstone updates, usually a few days after Mojang releases them.',
     }]),
   ],
-  help: 'Switching takes effect at the next start (Server Forge sets Endstone up then). Worlds, settings and addons are kept.',
+  help: 'Switching takes effect at the next start (HAMR sets Endstone up then). Worlds, settings and addons are kept.',
   restart: true,
 };
 
@@ -266,7 +266,7 @@ export const bedrock: GameModule = {
     if (missing.length) {
       throw new Error(`This system is missing the Microsoft Visual C++ runtime the Bedrock server needs (${missing.join(', ')}). Use "Install Visual C++ runtime" on the Overview tab, then start again.`);
     }
-    if (isLinux && isEndstone(record)) throw new Error("Endstone isn't supported on Linux in Server Forge yet. Set Server software to Vanilla in Settings.");
+    if (isLinux && isEndstone(record)) throw new Error("Endstone isn't supported on Linux in HAMR yet. Set Server software to Vanilla in Settings.");
     if (!isEndstone(record) || (existsSync(envPython(record.installDir)) && installedEndstone(record.installDir))) return;
     note('Setting up Endstone (first start only): Python, Endstone and the Bedrock version it supports…');
     const r = await setupEndstone(record.installDir, { update: () => {}, line: note }, { vanillaVersion: installedVersion(record.installDir) });
@@ -442,7 +442,7 @@ export const bedrock: GameModule = {
           await io.command('save query');
           const lines = await reply;
           // Bedrock answers "A previous save has not been completed" for a few seconds while it gets ready. Still that
-          // after ~15 s means an earlier hold that never finished (e.g. Server Forge closed during a backup): release
+          // after ~15 s means an earlier hold that never finished (e.g. HAMR closed during a backup): release
           // it once and start again, instead of waiting for a save that won't complete.
           if (lines && /A previous save has not been completed/.test(lines[0]) && !released && attempt >= 15) {
             released = true;

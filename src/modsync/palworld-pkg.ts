@@ -1,5 +1,5 @@
 // Palworld mod packages (a folder with an Info.json for Palworld's own mod loader): reading them, and packaging downloads
-// that don't have one yet. Shared by Server Forge and SF Mod Manager.
+// that don't have one yet. Shared by HAMR and HAMR Mods.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -116,7 +116,7 @@ export function wrapLegacyPaks(root: string, name: string, work: string): string
     Version: '1.0.0',
     Author: 'unknown',
     InstallRule: rules,
-    ConvertedBy: 'Server Forge (from an older .pak mod)',
+    ConvertedBy: 'HAMR (from an older .pak mod)',
   };
   writeFileSync(path.join(dir, 'Info.json'), JSON.stringify(info, null, 2));
   return dir;
@@ -141,7 +141,7 @@ function contentVersion(dir: string): string {
  * A plain UE4SS download (UE4SS.dll, usually in a ue4ss folder beside dwmapi.dll): wraps it as a server package. The
  * server loads UE4SS.dll from Mods\NativeMods\UE4SS itself, so dwmapi.dll is left out (with it, UE4SS would load twice
  * and crash). A rule's target keeps its own name there, so the targets are the files themselves, not a folder around
- * them. Players get it through the share link when a shared mod needs it; SF Mod Manager skips it if they have their own.
+ * them. Players get it through the share link when a shared mod needs it; HAMR Mods skips it if they have their own.
  */
 export function wrapUe4ss(root: string, work: string): string | null {
   const dll = filesIn(root).find((f) => path.basename(f).toLowerCase() === 'ue4ss.dll');
@@ -161,7 +161,7 @@ export function wrapUe4ss(root: string, work: string): string | null {
       { Type: 'UE4SS', Targets: targets },
       { Type: 'UE4SS', IsServer: true, Targets: targets },
     ],
-    ConvertedBy: 'Server Forge (from a UE4SS download)',
+    ConvertedBy: 'HAMR (from a UE4SS download)',
   };
   writeFileSync(path.join(dir, 'Info.json'), JSON.stringify(info, null, 2));
   return dir;
@@ -197,7 +197,7 @@ export function wrapLuaMods(root: string, name: string, work: string): string[] 
         { Type: 'Lua', Targets: targets },
         { Type: 'Lua', IsServer: true, Targets: targets },
       ],
-      ConvertedBy: 'Server Forge (from an older UE4SS mod)',
+      ConvertedBy: 'HAMR (from an older UE4SS mod)',
     };
     writeFileSync(path.join(dir, 'Info.json'), JSON.stringify(info, null, 2));
     out.push(dir);

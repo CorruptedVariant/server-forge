@@ -1,4 +1,4 @@
-// Classic / Neon UI, like Server Forge's: the effects and their stylesheet load only after an explicit opt-in.
+// Classic / Neon UI, like HAMR's: the effects and their stylesheet load only after an explicit opt-in.
 const KEY = 'th-appearance';
 const MOTION = 'th-appearance-motion';
 let style = 'classic';

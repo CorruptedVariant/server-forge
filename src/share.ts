@@ -1,4 +1,4 @@
-// What a share link (thmods://…) gives the SF Mod Manager, per game. Valheim, modded Minecraft Java and Palworld are
+// What a share link (thmods://…) gives the HAMR Mods, per game. Valheim, modded Minecraft Java and Palworld are
 // synced by the app; Satisfactory mods are installed with Satisfactory Mod Manager (the app links each one); the other
 // games download what they need by themselves when a player joins, so the link only carries how to join.
 
@@ -15,7 +15,7 @@ interface Shareable {
   module: GameModule;
 }
 
-/** Minecraft Java: the loader Server Forge installed (".tavernhost-version"). */
+/** Minecraft Java: the loader HAMR installed (".tavernhost-version"). */
 function javaLoader(record: ServerRecord) {
   const flavor = String(record.settings.flavor ?? '');
   let mc = String(record.settings.mcVersion ?? '');
@@ -96,7 +96,7 @@ function join(inst: Shareable) {
   }
 }
 
-/** What the share card in Server Forge shows. */
+/** What the share card in HAMR shows. */
 export function shareSummary(inst: Shareable) {
   const { record } = inst;
   if (record.game === 'valheim') return { ...valheimSummary(record), mode: 'sync' };

@@ -1,5 +1,5 @@
 // Mods tab for Valheim servers: BepInEx + Thunderstore mods (see valheim-mods.ts), plus what the players' app
-// (Tavern Client Mod Manager) needs to mirror the server's mods.
+// (HAMR Mods) needs to mirror the server's mods.
 import { existsSync, copyFileSync, mkdirSync, rmSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import type { AddonSupport, ServerRecord } from './types.ts';
@@ -79,19 +79,19 @@ function items(record: ServerRecord) {
       file: full,
     };
   });
-  // DLLs dropped into BepInEx/plugins by hand: shown so nothing is hidden, but Server Forge can't sync them.
+  // DLLs dropped into BepInEx/plugins by hand: shown so nothing is hidden, but HAMR can't sync them.
   for (const loose of vm.looseMods(dir)) {
     out.push({
       id: `loose:${loose}`,
       name: loose,
       version: '',
-      description: 'Added to BepInEx/plugins by hand, not through Server Forge.',
+      description: 'Added to BepInEx/plugins by hand, not through HAMR.',
       typeLabel: 'Manual',
       typeClass: 'manual',
       enabled: true,
       hasIcon: false,
       source: null,
-      warnings: [{ level: 'warn', text: "The Tavern Client Mod Manager can't share this one. Reinstall it from Thunderstore (or upload its zip) to share it." }],
+      warnings: [{ level: 'warn', text: "The HAMR Mods can't share this one. Reinstall it from Thunderstore (or upload its zip) to share it." }],
       file: loose,
       readOnly: true,
     });
@@ -128,7 +128,7 @@ async function install(record: ServerRecord, file: string, source: string | null
     copyFileSync(file, copy);
   }
   const warnings = [...safety, ...report.warnings];
-  if (!fromThunderstore) warnings.push(`"${name.replace(/_/g, ' ')}" ${nexusRef ? 'is from Nexus Mods' : "isn't a Thunderstore download"}, so players' Tavern Client Mod Manager gets it from this system (remote access must be on).`);
+  if (!fromThunderstore) warnings.push(`"${name.replace(/_/g, ' ')}" ${nexusRef ? 'is from Nexus Mods' : "isn't a Thunderstore download"}, so players' HAMR Mods gets it from this system (remote access must be on).`);
   const deps = report.installed.filter((i) => i.asDependency && i.action !== 'kept');
   if (deps.length) warnings.push(`Also installed what it needs: ${deps.map((d) => `${d.name} ${d.version}`).join(', ')}.`);
   return {
@@ -144,7 +144,7 @@ export const valheimAddons: AddonSupport = {
     noun: 'mod',
     plural: 'mods',
     dropHelp:
-      'Drop a Valheim mod <b>.zip</b> here (Thunderstore\'s "Manual Download"), or choose one. Server Forge installs BepInEx if needed, puts the files in the right place and installs the mods it depends on.',
+      'Drop a Valheim mod <b>.zip</b> here (Thunderstore\'s "Manual Download"), or choose one. HAMR installs BepInEx if needed, puts the files in the right place and installs the mods it depends on.',
   }),
   accept: '.zip',
   needsStopped: true,
@@ -236,7 +236,7 @@ export const valheimAddons: AddonSupport = {
   },
 };
 
-/** Takes over mods put on the server without Server Forge (see adoptLooseMods), so they can be shared. */
+/** Takes over mods put on the server without HAMR (see adoptLooseMods), so they can be shared. */
 export async function adoptManualMods(record: ServerRecord) {
   const r = await vm.adoptLooseMods(record.installDir);
   for (const full of Object.keys(vm.loadRegistry(record.installDir).mods)) placeOnServer(record, full);
@@ -306,10 +306,10 @@ export function shareManifest(record: ServerRecord) {
       site: m.source === 'hexium' ? 'hexium' : undefined,
       dependencies: m.dependencies,
       description: m.description,
-      // Uploaded mods are only on this system; the players' app downloads them from Server Forge.
+      // Uploaded mods are only on this system; the players' app downloads them from HAMR.
       file:
         m.source === 'hexium' || (m.source === 'upload' && existsSync(uploadCopy(record.id, vm.fullName(m), m.version))) ? `${vm.fullName(m)}-${m.version}.zip` : null,
     }));
-  // Mod settings the owner sends to players (Tavern Client Mod Manager 0.5.1 and newer; older apps ignore them).
+  // Mod settings the owner sends to players (HAMR Mods 0.5.1 and newer; older apps ignore them).
   return { server: record.name, game: 'valheim', bepinex: vanilla ? null : (reg.bepinex?.version ?? null), mods, settings: sharedSettings(record), generatedAt: Date.now() };
 }

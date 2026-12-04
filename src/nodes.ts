@@ -1,4 +1,4 @@
-// Nodes: other systems running Server Forge, managed from this panel. A node is reached over its remote-access HTTPS
+// Nodes: other systems running HAMR, managed from this panel. A node is reached over its remote-access HTTPS
 // listener with an API key it made for this purpose ("Use this system as a node" makes a code with its address, the key
 // and its certificate fingerprint). The certificate is pinned: a node whose certificate changes is refused.
 //
@@ -12,6 +12,8 @@ import type { IncomingMessage } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readJson, writeJson } from './store.ts';
 import { events } from './events.ts';
+import { isLegacyKey, legacyAccepted, legacyExpired } from './legacy.ts';
+import { logActivity } from './audit.ts';
 
 export interface NodeRecord {
   id: string;
@@ -22,7 +24,7 @@ export interface NodeRecord {
   /** SHA-256 of the node's certificate, hex, upper case, no colons. */
   fingerprint: string;
   addedAt: number;
-  /** "vault": a system with only Tavern Vault (no Server Forge), linked by Tavern Vault's own code. Storage only. */
+  /** "vault": a system with only Tavern Vault (no HAMR), linked by Tavern Vault's own code. Storage only. */
   kind?: 'host' | 'vault';
 }
 
@@ -151,14 +153,17 @@ export async function nodeJson<T = unknown>(node: NodeRecord, method: string, pa
 // ---------- adding / removing ----------
 
 /**
- * thnode://host:port/<th_key>?fp=<sha256>&name=<name> (Server Forge), or thvault://host:port/<tv_key>?fp=…&name=…
- * (Tavern Vault on a system without Server Forge: storage only).
+ * hamrnode://host:port/<hamr_key>?fp=<sha256>&name=<name> (HAMR; Server Forge's thnode://…/th_… until the legacy
+ * cutoff in legacy.ts), or thvault://host:port/<tv_key>?fp=…&name=… (Tavern Vault on a system without HAMR: storage only).
  */
 export function parseNodeCode(code: string) {
-  const m = /^(thnode|thvault):\/\/([^/:\s]+):(\d+)\/((?:th|tv)_[0-9a-f]+)\?(.+)$/i.exec(String(code ?? '').trim());
-  if (!m) throw new Error('That isn\'t a node code. On the other system open Server Forge → Settings → "Use this system as a node" (or, on a system with only Tavern Vault, Tavern Vault → Settings → Node mode) and copy the code (it starts with thnode:// or thvault://).');
-  const kind = m[1].toLowerCase() === 'thvault' ? 'vault' : 'host';
+  const m = /^(hamrnode|thnode|thvault):\/\/([^/:\s]+):(\d+)\/((?:hamr|th|tv)_[0-9a-f]+)\?(.+)$/i.exec(String(code ?? '').trim());
+  if (!m) throw new Error('That isn\'t a node code. On the other system open HAMR → Settings → "Use this system as a node" (or, on a system with only Tavern Vault, Tavern Vault → Settings → Node mode) and copy the code (it starts with hamrnode:// or thvault://).');
+  const scheme = m[1].toLowerCase();
+  const kind = scheme === 'thvault' ? 'vault' : 'host';
   if ((kind === 'vault') !== m[4].startsWith('tv_')) throw new Error("That code doesn't look right. Copy it again from the other system.");
+  if (kind === 'host' && (scheme === 'thnode') !== isLegacyKey(m[4])) throw new Error("That code doesn't look right. Copy it again from the other system.");
+  if (scheme === 'thnode' && !legacyAccepted()) throw new Error(`${legacyExpired('Node codes')} Update the other system to HAMR and make a new code there.`);
   const q = new URLSearchParams(m[5]);
   const fp = String(q.get('fp') ?? '').replace(/:/g, '').toUpperCase();
   if (!/^[0-9A-F]{64}$/.test(fp)) throw new Error('The code is missing the certificate fingerprint.');
@@ -169,15 +174,78 @@ export async function addNode(code: string, name?: string) {
   const c = parseNodeCode(code);
   if (nodes.some((n) => n.host === c.host && n.port === c.port)) throw new Error('That system is already a node here.');
   const probe = { ...c, id: '', addedAt: 0 };
-  // Check it answers, the key works and it's a Server Forge new enough to be a node (or a Tavern Vault).
+  // Check it answers, the key works and it's new enough to be a node (or a Tavern Vault).
   const me = await nodeJson<{ version?: string; global?: unknown; app?: string }>(probe as NodeRecord, 'GET', '/api/me');
   if (c.kind === 'vault' && me?.app !== 'Tavern Vault') throw new Error("That system didn't answer as Tavern Vault. Make a fresh code in Tavern Vault there.");
-  if (c.kind === 'host' && !Array.isArray(me?.global)) throw new Error('That system runs a Server Forge too old to be a node. Update it first.');
+  if (c.kind === 'host' && !Array.isArray(me?.global)) throw new Error('That system runs a version too old to be a node. Update it to HAMR first.');
   const node: NodeRecord = { id: randomBytes(3).toString('hex'), name: String(name ?? '').trim().slice(0, 40) || c.name, host: c.host, port: c.port, key: c.key, fingerprint: c.fingerprint, addedAt: Date.now(), kind: c.kind };
   nodes.push(node);
   writeJson(FILE, nodes);
   connect(node);
   return node;
+}
+
+/** HAMR (0.15.0) is the first version a node can renew its link on. */
+const RENEWS_FROM = [0, 15, 0];
+const versionAtLeast = (v: string | null, min: number[]) => {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v ?? '');
+  if (!m) return false;
+  for (let i = 0; i < 3; i++) if (Number(m[i + 1]) !== min[i]) return Number(m[i + 1]) > min[i];
+  return true;
+};
+const autoRenewTried = new Map<string, number>();
+const autoRenewError = new Map<string, string>();
+
+/**
+ * Renews an old node link by itself as soon as the node runs HAMR (each connection checks), so nobody has to press
+ * Update links. Failures are retried at most once an hour; the reminder lists the link until it works.
+ */
+function autoRenew(node: NodeRecord, version: string | null) {
+  if (node.kind === 'vault' || !isLegacyKey(node.key) || !versionAtLeast(version, RENEWS_FROM)) return;
+  if (Date.now() - (autoRenewTried.get(node.id) ?? 0) < 3600_000) return;
+  autoRenewTried.set(node.id, Date.now());
+  renewNodeLink(node.id).then(
+    () => {
+      autoRenewTried.delete(node.id);
+      autoRenewError.delete(node.id);
+      logActivity({ at: Date.now(), who: 'HAMR', kind: 'system', id: node.id, what: `renewed the node link to "${node.name}" with a HAMR key by itself (it runs ${version})` });
+    },
+    (err) => {
+      autoRenewError.set(node.id, (err as Error).message);
+      console.log(`[nodes] couldn't renew the link to ${node.name} yet: ${(err as Error).message}`);
+    },
+  );
+}
+
+/** Whether a node runs a version that renews its own link (so the reminder can say it will happen by itself). */
+export const renewsItself = (version: string | null) => versionAtLeast(version, RENEWS_FROM);
+
+/** Linked systems this panel still reaches with a key from before HAMR. */
+export function legacyNodes() {
+  return nodes.filter((n) => n.kind !== 'vault' && isLegacyKey(n.key)).map((n) => ({ id: n.id, name: n.name, online: state(n.id).online, version: state(n.id).version, renewsItself: renewsItself(state(n.id).version), renewError: autoRenewError.get(n.id) ?? null }));
+}
+
+/**
+ * Swaps a node's pre-HAMR key for a HAMR one over the link itself: the node makes the new key (its old key keeps working
+ * until the new one is first used), this panel checks the new key works, then saves it. Needs HAMR on the node.
+ */
+export async function renewNodeLink(id: string) {
+  const n = getNode(id);
+  if (n.kind === 'vault' || !isLegacyKey(n.key)) return n;
+  let key: string;
+  try {
+    ({ key } = await nodeJson<{ key: string }>(n, 'POST', '/api/node-link/renew'));
+  } catch (err) {
+    const e = err as Error & { status?: number };
+    if (e.status === 404) throw new Error(`${n.name} runs a version from before HAMR. Update it to HAMR first, then try again.`);
+    throw new Error(`${n.name}: ${e.message}`);
+  }
+  if (!/^hamr_[0-9a-f]+$/.test(String(key))) throw new Error(`${n.name} didn't send a HAMR key. Update it to HAMR first.`);
+  // Using the new key once makes the node delete the old one.
+  await nodeJson({ ...n, key }, 'GET', '/api/me');
+  n.key = key;
+  writeJson(FILE, nodes);
+  return n;
 }
 
 export function renameNode(id: string, name: string) {
@@ -353,6 +421,7 @@ async function connect(node: NodeRecord) {
     const me = await nodeJson<{ version?: string }>(node, 'GET', '/api/me', undefined, 10_000);
     if (!active()) return;
     s.version = me?.version ?? null;
+    autoRenew(node, s.version);
     await fetchServers();
     if (!active()) return;
     const res = await nodeRequest(node, 'GET', '/api/events', { timeoutMs: 10_000 });

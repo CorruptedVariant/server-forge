@@ -38,7 +38,7 @@ interface Source {
   stop(): Promise<void>;
   open(part: TransferPart): Promise<Readable>;
   remove(): Promise<void>;
-  /** Hides the old copy from the server list (kept, stopped). false: that system's Server Forge is too old to archive. */
+  /** Hides the old copy from the server list (kept, stopped). false: that system's HAMR is too old to archive. */
   archive(): Promise<boolean>;
 }
 
@@ -58,7 +58,7 @@ const moving = new Set<string>();
 /** A node too old to move servers answers 404 for these. */
 function nodeError(node: NodeRecord, err: unknown): Error {
   const e = err as Error & { status?: number };
-  return e.status === 404 && /not found/i.test(e.message) ? new Error(`${node.name} runs a Server Forge too old to move servers. Update it there first.`) : new Error(`${node.name}: ${e.message}`);
+  return e.status === 404 && /not found/i.test(e.message) ? new Error(`${node.name} runs a HAMR too old to move servers. Update it there first.`) : new Error(`${node.name}: ${e.message}`);
 }
 
 async function readError(res: Readable & { statusCode?: number }): Promise<string> {
@@ -107,7 +107,7 @@ function nodeSource(nodeId: string, id: string): Source {
       try {
         return !!(await call<{ archivedAt?: number | null }>('POST', `${base}/archive`, { archived: true })).archivedAt;
       } catch (err) {
-        // A Server Forge from before archiving has no archive route.
+        // A HAMR from before archiving has no archive route.
         if (/too old/.test((err as Error).message)) return false;
         throw err;
       }
@@ -154,7 +154,7 @@ export function startMove(serverId: string, to: string, opts: { keepOld: boolean
   const remote = parseRemoteId(serverId);
   if (moving.has(serverId)) throw new Error('That server is already being moved.');
   if ((remote?.nodeId ?? 'local') === to) throw new Error("It's already on that system.");
-  if (to !== 'local' && !listNodes().some((n) => n.id === to && n.online && n.kind === 'host')) throw new Error('That system is offline or not a Server Forge node.');
+  if (to !== 'local' && !listNodes().some((n) => n.id === to && n.online && n.kind === 'host')) throw new Error('That system is offline or not a HAMR node.');
   if (remote && !listNodes().some((n) => n.id === remote.nodeId && n.online)) throw new Error('The system this server is on is offline.');
   const source = remote ? nodeSource(remote.nodeId, remote.serverId) : localSource(serverId);
   const target = to === 'local' ? localTarget() : nodeTarget(to);
@@ -227,7 +227,7 @@ export function startMove(serverId: string, to: string, opts: { keepOld: boolean
       } else if (opts.archiveOld) {
         try {
           if (await source.archive()) move.notes.push(`The old copy is still on ${source.name}, stopped and archived: it's hidden from the server list (open "Archived" under ${source.name} to see it).`);
-          else move.notes.push(`The old copy is still on ${source.name}, stopped. Server Forge there is too old to archive it; update it, then archive it from the server's Settings tab.`);
+          else move.notes.push(`The old copy is still on ${source.name}, stopped. HAMR there is too old to archive it; update it, then archive it from the server's Settings tab.`);
         } catch (err) {
           move.notes.push(`The old copy is still on ${source.name}, stopped, but couldn't be archived (${(err as Error).message}). Archive it from its Settings tab.`);
         }

@@ -9,7 +9,7 @@ import { events } from './events.ts';
 export interface ChatMessage {
   /** When it was sent (ms). */
   t: number;
-  /** 'game' = typed in the game; 'panel' = sent from Server Forge (panel, API key, Discord via Watcher...). */
+  /** 'game' = typed in the game; 'panel' = sent from HAMR (panel, API key, Discord via Watcher...). */
   from: 'game' | 'panel';
   name: string;
   text: string;
@@ -19,7 +19,7 @@ export interface ChatMessage {
   to?: string;
   /** For panel messages: the sender's id where they wrote it (e.g. their Discord user id), as the poster said. */
   userId?: string;
-  /** For panel messages sent with an API key: that key's id (unforgeable: set by Server Forge, not the poster). */
+  /** For panel messages sent with an API key: that key's id (unforgeable: set by HAMR, not the poster). */
   byKey?: string;
   /** Sent by a muted player: held back in the game (only the panel sees it). */
   muted?: boolean;

@@ -1,5 +1,5 @@
 // Mod settings for Valheim servers: the BepInEx config files in BepInEx/config, edited from the Mods tab. Each setting
-// can also be sent to players: the share link lists those values, and Tavern Client Mod Manager writes them into the
+// can also be sent to players: the share link lists those values, and HAMR Mods writes them into the
 // players' own copy of the file when it syncs. That's how player-side settings work (e.g. Server devcommands' automatic
 // god mode for admins), which the server's own copy of the file can't change.
 // Which settings are sent is kept next to the mods, in BepInEx/tavernhost-shared-settings.json.
@@ -74,7 +74,7 @@ export interface SettingsFileInfo {
   file: string;
   plugin: string | null;
   version: string | null;
-  /** The installed mod ("Author-Name") it belongs to, or null if Server Forge can't tell. */
+  /** The installed mod ("Author-Name") it belongs to, or null if HAMR can't tell. */
   mod: string | null;
   settings: number;
   shared: number;

@@ -1,4 +1,4 @@
-// SF Mod Manager: Palworld. Keeps the player's game matched to a Server Forge server's player-side mods, through
+// HAMR Mods: Palworld. Keeps the player's game matched to a HAMR server's player-side mods, through
 // Palworld's own mod loader: each mod is a folder (named with a number, which the loader reads as its Workshop ID) with
 // an Info.json, and Mods\PalModSettings.ini switches the loader on and lists the active mods. The game sets them up when
 // it starts.
@@ -127,7 +127,7 @@ export function modRoot(gameDir: string): string {
   return s.workshopRoot ? path.resolve(gameDir, nativePath(s.workshopRoot)) : path.join(gameDir, 'Mods', 'Workshop');
 }
 
-/** The same fixed number Server Forge uses for a mod without a Workshop ID (far below Palworld's real Workshop IDs). */
+/** The same fixed number HAMR uses for a mod without a Workshop ID (far below Palworld's real Workshop IDs). */
 export function workshopFolder(pkg: string): string {
   return String(1_000_000_000 + (parseInt(createHash('sha1').update(pkg).digest('hex').slice(0, 8), 16) % 900_000_000));
 }
@@ -297,7 +297,7 @@ export function canAutoApplyPal(p: PalPrepared, approved: Set<string>) {
   return p.changes.every((c) => !c.blocked && (!c.needsApproval || approved.has(c.key)));
 }
 
-/** UE4SS sent by Server Forge 0.9.3 only has a server rule, which the game ignores: gives it the same rule for the game. */
+/** UE4SS sent by HAMR 0.9.3 only has a server rule, which the game ignores: gives it the same rule for the game. */
 function forPlayers(dest: string) {
   const file = path.join(dest, 'Info.json');
   const info = JSON.parse(readFileSync(file, 'utf-8').replace(/^\uFEFF/, '')) as { InstallRule?: { Type?: string; IsServer?: boolean }[] };

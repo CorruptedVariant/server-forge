@@ -1,26 +1,29 @@
-/* Server Forge: dark panels with a vibrant blue accent by default (the tankard logo itself is drawn amber, hue 32).
-   Everything hangs off --hue, so the colour picker (bottom-left) can move the whole theme around the spectrum. */
+/* Colours match VAYTA one-to-one: neutral surfaces with an accent set (accent, accent2, the button gradient g1-g3).
+   theme.js sets the accent set for the chosen theme (Neon blue, Orange, Graphite or a wheel colour); Graphite also
+   swaps these surfaces for graphite ones (.theme-graphite below). */
 :root {
   color-scheme: dark;
-  --hue: 214;
-  --bg: hsl(var(--hue) 24% 6%);
-  --panel: hsl(var(--hue) 22% 9%);
-  --panel-2: hsl(var(--hue) 22% 12%);
-  --border: hsl(var(--hue) 27% 18%);
-  --text: hsl(var(--hue) 45% 92%);
-  --muted: hsl(var(--hue) 12% 60%);
-  --accent: hsl(var(--hue) 84% 58%);
-  --accent-strong: hsl(var(--hue) 85% 38%);
-  --accent-strong-border: hsl(var(--hue) 77% 48%);
-  /* The logo is drawn in the default blue (hue 214); rotate it to match. */
-  --logo-shift: calc((var(--hue) - 214) * 1deg);
+  --hue: 190;
+  --bg: #17181b;
+  --panel: #1e2024;
+  --panel-2: #25282d;
+  --border: #33373e;
+  --text: #e6e3de;
+  --muted: #9a9890;
+  --accent: #2bc8e8;
+  --accent2: #9df3ee;
+  --g1: #8ff5e4; --g2: #2fd3c0; --g3: #3b8cf5; --glow2: #2a5cf0; --onAccent: #10100c;
+  --accent-strong: #1f90a7;
+  --accent-strong-border: #26b0cc;
+  --logo-shift: 0deg;
   --green: #22c55e;
   --red: #ef4444;
   --amber: #f59e0b;
   --gold: #f5b942;
   --mono: "Cascadia Mono", Consolas, monospace;
-  --display: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  --display: "Segoe UI", system-ui, sans-serif;
 }
+.theme-graphite { --bg: #0c0d13; --panel: #12141b; --panel-2: #181b24; --border: #242838; --text: #eceffa; --muted: #8a90a8; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
@@ -36,7 +39,8 @@ button {
 }
 button:hover:not(:disabled) { filter: brightness(1.2); }
 button:disabled { opacity: .4; cursor: not-allowed; }
-button.primary { background: var(--accent-strong); border-color: var(--accent-strong-border); color: #fff; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--onAccent); font-weight: 600; }
+button.primary:hover:not(:disabled) { background: var(--accent2); border-color: var(--accent2); filter: none; }
 /* Start/Stop/Restart keep fixed colours so they're recognisable whatever theme colour is chosen. */
 button.blue { background: #1d4ed8; border-color: #2563eb; color: #fff; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -934,7 +938,7 @@ dialog.wide-dialog { width: min(720px, calc(100vw - 32px)); }
 .archived-banner { display: flex; align-items: center; gap: 12px; margin: 10px 0 0; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); color: var(--muted); }
 .archived-banner span { flex: 1; }
 .toggle.sub-toggle { display: flex; margin: -4px 0 6px 26px; font-size: 13px; }
-/* ---------- AI: SF Assistant, player helper, accounts (public/ai.js) ---------- */
+/* ---------- AI: HAMR Assistant, player helper, accounts (public/ai.js) ---------- */
 #aiView .server-head { flex-wrap: wrap; gap: 12px; }
 .ai-tabs { border-bottom: none; margin: 0; }
 .ai-pane { display: grid; grid-template-columns: 240px 1fr; gap: 16px; height: calc(100vh - 170px); min-height: 420px; }
@@ -1006,3 +1010,327 @@ dialog.wide-dialog { width: min(720px, calc(100vw - 32px)); }
 #aiMcpExample { white-space: pre-wrap; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
 @media (max-width: 800px) { .ai-pane { grid-template-columns: 1fr; height: auto; } .ai-sessions { max-height: 200px; } .ai-messages { min-height: 360px; } }
 .ai-table { border-collapse: collapse; margin: 6px 0; font-size: 13px; } .ai-table th, .ai-table td { border: 1px solid var(--border); padding: 3px 10px; text-align: left; } .ai-table th { background: var(--panel); } .ai-h { display: block; margin: 6px 0 2px; }
+
+/* ================= The VAYTA layout: command bar, system tree, side panel, Fleet home =================
+   Classic is the plain version (no glass, glow or motion); neon.css adds those on top. Same controls in both. */
+
+/* ---------- command bar ---------- */
+.topbar { display: flex; align-items: center; gap: 10px; padding: 7px 14px; }
+.brand { flex: none; gap: 9px; font-size: 17px; }
+.brand img, .brand .brand-anim { width: 32px; height: 32px; }
+.brand .version { display: inline-flex; align-items: center; margin-left: 2px; font: 600 11px var(--mono); color: var(--muted); letter-spacing: 0; }
+.top-tools { display: flex; gap: 2px; margin-left: 6px; min-width: 0; }
+.top-tools .tt { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font-size: 13px; white-space: nowrap; }
+.top-tools .tt[hidden] { display: none; }
+.top-tools .tt svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.top-tools .tt:hover:not(:disabled) { background: var(--panel-2); filter: none; }
+.top-tools .tt.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.top-search { margin-left: auto; flex: 0 1 280px; min-width: 44px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); color: var(--muted); font-size: 12.5px; text-align: left; }
+.top-search svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.top-search span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.top-search kbd { flex: none; font: 10px var(--mono); border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; }
+.top-rings { display: flex; gap: 14px; flex: none; padding: 0 12px; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+.top-rings[hidden] { display: none; }
+.ring-item { display: flex; align-items: center; gap: 6px; }
+.ring { width: 28px; height: 28px; flex: none; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 3.6; }
+.ring .rt { stroke: var(--border); }
+.ring .rv { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .6s; }
+.ring-text { display: flex; flex-direction: column; line-height: 1.2; }
+.ring-text small { font-size: 10.5px; color: var(--muted); }
+.ring-text b { font-size: 12px; white-space: nowrap; }
+.topbar .top-right { flex: none; gap: 8px; }
+/* Narrower windows: the totals' labels go, then the tool names (icons stay; hover names them), then the search text. */
+@media (max-width: 1500px) { .ring-text small, #whoami { display: none; } }
+@media (max-width: 1320px) { .top-tools .tt span { display: none; } .top-tools .tt { padding: 7px; } }
+@media (max-width: 1100px) { .top-search span, .top-search kbd { display: none; } .top-search { flex: none; } .top-rings { display: none; } }
+
+/* ---------- Find (Ctrl+K) ---------- */
+.find-pop { position: fixed; z-index: 60; left: 50%; top: 12vh; transform: translateX(-50%); width: min(560px, 92vw); display: grid; gap: 8px; padding: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 20px 60px #000a; }
+.find-pop[hidden] { display: none; }
+.find-pop input { width: 100%; box-sizing: border-box; font-size: 15px; padding: 10px 12px; }
+.find-list { display: grid; gap: 2px; max-height: 50vh; overflow-y: auto; }
+.find-list p { margin: 6px 10px; }
+.find-item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--text); text-align: left; }
+.find-item .find-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-item.on, .find-item:hover:not(:disabled) { background: var(--panel-2); border-color: var(--border); filter: none; }
+.find-item .dot, .fleet-srv .dot { border-radius: 50%; background: var(--c, var(--muted)); }
+
+/* ---------- the three columns: system tree | page | side panel ---------- */
+.layout { grid-template-columns: var(--sidebar-w, 260px) minmax(0, 1fr) var(--sp-w, 300px); }
+.sp-hidden .layout { grid-template-columns: var(--sidebar-w, 260px) minmax(0, 1fr) 34px; }
+.sp-hidden .side-panel { display: none; }
+.sp-off .layout { grid-template-columns: var(--sidebar-w, 260px) minmax(0, 1fr); }
+.sp-off .side-panel, .sp-off .sp-show { display: none !important; }
+@media (max-width: 1250px) {
+  .layout, .sp-hidden .layout { grid-template-columns: var(--sidebar-w, 260px) minmax(0, 1fr); }
+  .side-panel, .sp-show { display: none !important; }
+}
+
+/* ---------- side panel: "Needs you" / "Live" ---------- */
+.side-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border-left: 1px solid var(--border); background: var(--panel); }
+.sp-bar { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 16px; border-bottom: 1px solid var(--border); }
+.sp-title { flex: 1; font: 700 14px var(--display); }
+.sp-body { display: grid; align-content: start; gap: 10px; padding: 12px 14px 16px; overflow-y: auto; }
+.sp-body > button { justify-self: start; }
+.sp-show { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; border: none; border-left: 1px solid var(--border); border-radius: 0; background: var(--panel); color: var(--muted); font-size: 12px; }
+.sp-show[hidden] { display: none; }
+.sp-show::before { content: '‹'; font-size: 16px; line-height: 1; }
+.sp-show span { writing-mode: vertical-rl; }
+.sp-item { display: grid; justify-items: start; gap: 4px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; }
+.sp-item .small-text { color: var(--muted); }
+.sp-item.error { border-color: color-mix(in srgb, var(--red) 45%, transparent); background: color-mix(in srgb, var(--red) 7%, transparent); }
+.sp-item.warn { border-color: color-mix(in srgb, var(--amber) 45%, transparent); background: color-mix(in srgb, var(--amber) 7%, transparent); }
+.sp-item.info { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.sp-ok { display: grid; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); }
+.sp-ok b::before { content: '✓ '; color: var(--green); }
+.sp-h { margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sp-players { display: grid; gap: 6px; }
+.sp-players p { margin: 0; }
+.sp-player { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.sp-player .sp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-on { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--green); }
+.sp-facts { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0; font-size: 12.5px; }
+.sp-facts dt { color: var(--muted); }
+.sp-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+
+/* ---------- sidebar: New server on top, servers under each system on a branch line ---------- */
+.side-head { display: grid; gap: 10px; padding: 12px 12px 4px; text-transform: none; letter-spacing: 0; }
+.side-head .side-actions { display: flex; gap: 6px; }
+.side-head .side-actions[hidden] { display: none; }
+.side-head .new-server { flex: 1; padding: 8px 10px; font-weight: 700; }
+.side-title { padding: 0 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.node-head ~ .server-group { position: relative; margin-left: 22px; }
+.node-head ~ .server-group::before { content: ''; position: absolute; left: 0; top: 0; bottom: 14px; border-left: 1.5px solid var(--border); }
+.node-head ~ .server-group > a { position: relative; padding-left: 14px; }
+.node-head ~ .server-group > a::after { content: ''; position: absolute; left: 0; top: 50%; width: 8px; border-top: 1.5px solid var(--border); }
+.node-head ~ .server-group > .group-head { padding-left: 12px; }
+
+/* ---------- server page: name on the left, actions on the right, then the tabs ---------- */
+.server-head { margin-bottom: 6px; gap: 10px 14px; }
+.server-head > div:not(.controls):not(.spacer) { flex: 1 1 360px; min-width: 0; }
+.server-head > .spacer { display: none; }
+.server-head .controls { gap: 6px; }
+.server-head .controls button, .server-head > button { padding: 6px 13px; font-size: 13px; }
+.tabs { gap: 2px; margin-bottom: 18px; overflow-x: auto; scrollbar-width: none; }
+.tabs button { padding: 8px 12px 10px; border-radius: 8px 8px 0 0; white-space: nowrap; }
+.tabs button:hover:not(:disabled) { color: var(--text); background: var(--panel-2); filter: none; }
+.tabs button.active { font-weight: 600; background: color-mix(in srgb, var(--accent) 9%, transparent); }
+
+/* ---------- Fleet home ---------- */
+.fleet { padding: 6px 2px 24px; }
+.fleet-hub { position: relative; z-index: 1; width: min(360px, 100%); margin: 0 auto; padding: 12px 16px; text-align: center; background: var(--panel-2); border: 1px solid var(--border); border-radius: 14px; }
+.fleet-hub-title { font: 700 18px var(--display); color: var(--accent); }
+.fleet-trunk { width: 2px; height: 24px; margin: 0 auto; background: var(--border); }
+.fleet-systems { --cols: 3; position: relative; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 14px; padding-top: 22px; }
+.fleet-systems::before { content: ''; position: absolute; top: 0; left: calc(50% / var(--cols)); right: calc(50% / var(--cols)); height: 2px; background: var(--border); }
+.fleet-sys { position: relative; display: grid; align-content: start; gap: 8px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; }
+.fleet-sys::before { content: ''; position: absolute; left: 50%; top: -22px; width: 2px; height: 22px; background: var(--border); }
+.fleet-sys > p { margin: 0; }
+.fleet-sys-head { display: flex; align-items: center; gap: 8px; }
+.fleet-sys-head b { flex: 1; min-width: 0; font-family: var(--display); }
+.fleet-sys .node-res { padding: 0 0 4px; }
+.fleet-srv { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); color: var(--text); text-align: left; }
+.fleet-srv:hover:not(:disabled) { border-color: var(--accent); filter: none; }
+.fleet-srv-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+/* Only this system: no branches, its servers in a grid. */
+.fleet.single .fleet-trunk, .fleet.single .fleet-systems::before, .fleet.single .fleet-sys::before { display: none; }
+.fleet.single .fleet-systems { padding-top: 16px; }
+.fleet.single .fleet-sys { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.fleet.single .fleet-sys-head, .fleet.single .fleet-sys .node-res, .fleet.single .fleet-sys > p { grid-column: 1 / -1; }
+.fleet-empty { margin-top: 18px; text-align: center; }
+.server-title .pill { padding: 2px 10px; font: 600 12px "Segoe UI", system-ui, sans-serif; vertical-align: 3px; }
+.server-title .pill::before { width: 7px; height: 7px; }
+
+/* ---------- command bar, to the concept: HAMR name, compact tools, ◐ / ⚙ / account icons with their menus ---------- */
+.topbar { position: relative; gap: 10px; padding: 6px 10px; }
+.brand { gap: 8px; font: 800 14px "Segoe UI", system-ui, sans-serif; letter-spacing: 2px; color: var(--text); }
+.brand img, .brand .brand-anim { width: 26px; height: 26px; }
+.top-tools { gap: 1px; margin-left: 4px; }
+.top-tools .tt { position: relative; gap: 6px; padding: 5px 8px; font-size: 12.5px; }
+.top-tools .tt svg { width: 15px; height: 15px; }
+.tt-badge { position: absolute; top: -2px; right: -4px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--red); color: #fff; font: 700 9.5px/15px "Segoe UI", system-ui, sans-serif; font-style: normal; text-align: center; }
+.tt.has-dot::after { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.top-search { flex: 0 1 300px; }
+.top-icons { display: flex; gap: 2px; flex: none; }
+.icon-btn { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid var(--border); border-radius: 9px; background: transparent; color: var(--text); }
+.icon-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-btn:hover:not(:disabled), .icon-btn[aria-expanded="true"] { background: var(--panel-2); filter: none; }
+.icon-btn.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+.top-pop { position: absolute; z-index: 70; top: calc(100% + 6px); right: 10px; width: 290px; display: grid; gap: 8px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 16px 40px #000a; }
+.top-pop[hidden] { display: none; }
+.tp-h { font-size: 10.5px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; color: var(--muted); }
+.tp-h:not(:first-child) { margin-top: 6px; }
+.tp-sub { font-size: 12px; color: var(--muted); }
+.theme-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.theme-preset { display: grid; justify-items: center; gap: 5px; padding: 8px 4px 6px; border: 1px solid var(--border); border-radius: 10px; background: transparent; color: var(--text); font-size: 11px; }
+.theme-preset.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.theme-preset.custom { cursor: default; }
+.tp-swatch { width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px #ffffff26; }
+.theme-pop .hue-slider { width: 100%; }
+.theme-pop #themeReset { justify-self: start; }
+.theme-pop .appearance-button { justify-self: start; min-height: 30px; padding: 5px 12px; font-size: 12.5px; }
+.theme-pop .appearance-motion { margin-top: 0; }
+.user-pop { width: 270px; }
+.up-who { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 6px; border-bottom: 1px solid var(--border); }
+.up-who .version { font: 600 11px var(--mono); color: var(--muted); }
+.up-item { width: 100%; text-align: left; border-color: transparent; background: transparent; padding: 7px 8px; }
+.up-item:hover:not(:disabled) { background: var(--panel-2); filter: none; }
+#btnLogout { color: #fca5a5; }
+.up-credits { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
+/* Jumping to a part of Settings: it lights up briefly. */
+.card.flash { outline: 2px solid var(--accent); outline-offset: 2px; transition: outline-color 1.4s; }
+
+/* ---------- sidebar head: New server + Import, then SYSTEMS + Link ---------- */
+.side-head { display: flex; gap: 6px; padding: 10px 10px 2px; }
+.side-head .new-server { flex: 1; padding: 8px; font-weight: 700; }
+.side-head .import-server { flex: none; }
+.tree-head { display: flex; align-items: center; gap: 6px; padding: 8px 12px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; color: var(--muted); }
+.tree-head button { margin-left: auto; padding: 1px 7px; font-size: 10.5px; letter-spacing: 0; text-transform: none; }
+
+/* ---------- the system tree, to the concept: system header + CPU/RAM, then compact server rows on branch lines ---------- */
+#serverList .group-head:not(.archived-head) { display: none; }
+#serverList .server-group + .server-group { margin-top: 0; }
+.sys-block { margin: 2px 6px 0; padding: 6px 8px 2px; border-radius: 10px; }
+#serverList .node-head { display: flex; align-items: center; gap: 7px; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; font: 700 13px "Segoe UI", system-ui, sans-serif; letter-spacing: 0; color: var(--text); text-align: left; }
+#serverList .node-head:hover:not(:disabled) { filter: none; }
+.node-head .tw { width: 12px; flex: none; font-size: 11px; color: var(--muted); }
+.node-head .node-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-head .node-state { flex: none; font-size: 11px; font-weight: 400; color: var(--muted); }
+.node-head .node-state.off { color: var(--red); }
+.sys-block .node-res { gap: 2px; padding: 4px 0 4px 19px; margin: 0; }
+.sys-block .mini-item, .fleet-sys .mini-item { grid-template-columns: 28px 1fr 64px; gap: 6px; font-size: 10.5px; }
+.sys-block .mini-val, .fleet-sys .mini-val { text-align: right; font-family: inherit; }
+.sys-block ~ .server-group { position: relative; margin-left: 32px; }
+#serverList .server-group > a { position: relative; gap: 8px; margin: 1px 8px 1px 0; padding: 4px 8px; border-left: 0; border-radius: 8px; font-size: 12.5px; color: var(--muted); }
+#serverList .server-group > a::before { content: ''; position: absolute; left: -14px; top: -4px; width: 10px; height: calc(50% + 4px); border-left: 1.5px solid var(--border); border-bottom: 1.5px solid var(--border); border-bottom-left-radius: 6px; }
+#serverList a:hover { color: var(--text); }
+#serverList a.active { color: var(--text); background: color-mix(in srgb, var(--accent) 8%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
+#serverList a .srv-icon.side { width: 18px; height: 18px; margin-top: 0; align-self: center; }
+#serverList a .srv-icon.side .dot, #serverList a .sub, #serverList a .mini-res { display: none; }
+#serverList a > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.srv-count { flex: none; font-size: 10.5px; color: var(--muted); }
+.srv-st { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #3a3f58; }
+#serverList a.s-running .srv-st { background: var(--green); }
+#serverList a.s-starting .srv-st, #serverList a.s-stopping .srv-st { background: var(--amber); }
+#serverList a.s-crashed .srv-st { background: var(--red); }
+#serverList a.s-installing .srv-st { background: var(--accent); }
+
+/* ---------- server page, to the concept: name + status, one info line, actions on the right, underlined tabs ---------- */
+main { padding: 14px 16px; }
+.server-head { align-items: center; gap: 8px 14px; margin-bottom: 0; }
+#svIcon .srv-icon.big { width: 32px; height: 32px; }
+.sv-main { flex: 1 1 360px; min-width: 0; display: grid; gap: 3px; }
+.server-title { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; font-size: 17px; font-weight: 700; }
+.sv-sub { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.server-head .controls { display: flex; align-items: center; gap: 5px; }
+.server-head .controls button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--text) 4%, transparent); border-color: var(--border); color: var(--text); }
+.server-head .controls button.green { background: color-mix(in srgb, var(--green) 20%, transparent); border-color: color-mix(in srgb, var(--green) 55%, transparent); }
+.server-head .controls .stop:hover:not(:disabled) { color: var(--red); border-color: color-mix(in srgb, var(--red) 55%, transparent); filter: none; }
+.gone { display: none !important; }
+.more-wrap { position: relative; }
+.more-pop { top: calc(100% + 6px); right: 0; width: 210px; }
+.more-pop .up-item { font-weight: 400; }
+.tabs { gap: 2px; margin: 10px 0 14px; border-bottom: 1px solid var(--border); }
+.tabs button { position: relative; margin-bottom: -1px; padding: 7px 11px 9px; border: 0; border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0; font-size: 12.5px; color: var(--muted); }
+.tabs button.active { color: var(--text); font-weight: 600; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 8%, transparent)); border-bottom-color: var(--accent); }
+.ov-conn { margin-bottom: 12px; }
+
+/* ---------- Overview: Right now + Quick console ---------- */
+.ov-now .kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ov-now .kv div { display: grid; min-width: 0; }
+.ov-now .kv b { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-now .kv small { font-size: 11.5px; color: var(--muted); }
+.console.quick-console { height: auto; min-height: 0; max-height: 150px; overflow: hidden; padding: 10px 12px; border-radius: 12px; font: 12px/1.55 var(--mono); }
+.quick-cmd { display: flex; gap: 8px; margin-top: 8px; }
+.quick-cmd input { flex: 1; min-width: 0; font: 12px var(--mono); }
+
+/* ---------- side panel, to the concept: tabs, the feed, the Today / Right now card ---------- */
+.sp-tabs { display: flex; gap: 4px; }
+.sp-tabs button { padding: 3px 9px; font-size: 11.5px; background: transparent; }
+.sp-tabs button.on { border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.sp-card { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: color-mix(in srgb, var(--text) 2%, transparent); }
+.sp-card .sp-h { margin: 0; }
+.sp-feed { display: grid; gap: 7px; font-size: 12px; }
+.sp-ev { display: grid; grid-template-columns: 16px 1fr; gap: 2px 8px; align-items: start; }
+.sp-ev-ic { color: var(--accent); text-align: center; }
+.sp-ev.warn .sp-ev-ic { color: var(--amber); }
+.sp-ev-text { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sp-chat { display: grid; gap: 6px; font-size: 12.5px; }
+.sp-msg { display: flex; gap: 6px; min-width: 0; }
+.sp-msg b { flex: none; color: var(--accent); }
+.sp-msg span { min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- Fleet home, to the concept ---------- */
+.fleet-hub-title { display: flex; align-items: center; justify-content: center; gap: 9px; font: 700 17px "Segoe UI", system-ui, sans-serif; color: var(--text); }
+.fleet-hub-title img { width: 22px; height: 22px; }
+.fleet-sys-head b { flex: 1; }
+.fleet-sys-head small { flex: none; font-size: 11px; }
+.fleet-srv { gap: 8px; font-size: 12.5px; }
+.fleet-srv .srv-icon.chip { width: 18px; height: 18px; }
+.fleet-srv small { flex: none; font-size: 11px; }
+.fleet-srv.s-running .srv-st { background: var(--green); }
+.fleet-srv.s-starting .srv-st, .fleet-srv.s-stopping .srv-st { background: var(--amber); }
+.fleet-srv.s-crashed .srv-st { background: var(--red); }
+.fleet-srv.s-installing .srv-st { background: var(--accent); }
+.fleet-drop { display: none; padding: 7px 9px; border: 1px dashed var(--border); border-radius: 10px; color: var(--muted); font-size: 12.5px; text-align: center; }
+.fleet-systems.dragging .fleet-sys.can-drop .fleet-drop { display: block; }
+.fleet-systems.dragging .fleet-sys:not(.can-drop) { opacity: .55; }
+.fleet-sys.over { border-color: var(--accent); }
+.fleet-sys.over .fleet-drop { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- Classic: the concept's floating panels, flat (no glass, no glow; Neon restyles these) ---------- */
+.app { padding: 10px; gap: 10px; }
+.layout { gap: 10px; --split-gap: 10px; }
+.topbar, .sidebar, main, .side-panel, .sp-show { border: 1px solid var(--border); border-radius: 14px; }
+@media (max-width: 800px) { .app { padding: 6px; gap: 6px; } .layout { gap: 6px; --split-gap: 6px; } }
+/* One system still hangs off the trunk, as in the concept. */
+.fleet.single .fleet-trunk { display: block; }
+.fleet.single .fleet-systems { padding-top: 0; }
+
+/* ---------- the side panel popped out into its own window (?sidepanel): only the panel ---------- */
+.sp-popout .topbar, .sp-popout .sidebar, .sp-popout main, .sp-popout .split-handle, .sp-popout .dev-banner, .sp-popout .sp-show, .sp-popout #btnSpHide, .sp-popout #btnSpPop { display: none !important; }
+.sp-popout .layout { grid-template-columns: minmax(0, 1fr) !important; }
+.sp-popout .side-panel { display: flex !important; }
+.sp-popout body { padding-top: 0 !important; }
+/* Narrow windows: Find shrinks to its icon (restated here so it wins over the wider rule above). */
+@media (max-width: 1100px) { .top-search { flex: none; width: 34px; padding: 6px 9px; justify-content: center; } }
+
+/* ---------- link codes from before HAMR ---------- */
+#legacyDialog { width: min(640px, 94vw); }
+.legacy-list { display: grid; gap: 14px; margin: 12px 0; max-height: 60vh; overflow-y: auto; }
+.legacy-group { display: grid; gap: 6px; }
+.legacy-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.legacy-head h3 { margin: 0; font-size: 14px; }
+.legacy-group > p { margin: 0 0 4px; }
+.legacy-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-2); }
+.legacy-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.legacy-text b, .legacy-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legacy-done { color: var(--green); font-weight: 600; }
+
+/* The ◐ and account menus: drop down under their button (togglePop sets `right`), solid, above everything.
+   Cancels the old bottom-left colour picker's placement (.theme-pop above), which pinned it to the left. */
+.topbar .top-pop { left: auto; bottom: auto; top: calc(100% + 6px); width: 290px; height: auto; z-index: 200; background: var(--panel); }
+.topbar .user-pop { width: 270px; }
+
+/* The name with "Created by CorruptedVariant" under it, the logo beside both. */
+.topbar .brand { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 8px; row-gap: 0; align-items: center; line-height: 1.15; }
+.topbar .brand > img, .topbar .brand > .brand-anim { grid-row: 1 / 3; }
+.topbar .brand > span { align-self: end; }
+.brand-credit { align-self: start; font: 400 10.5px "Segoe UI", system-ui, sans-serif; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
+
+/* ---------- Settings: thanks to the first user ---------- */
+.settings-thanks { margin: 0 0 14px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--gold) 35%, var(--border)); border-radius: 12px; background: color-mix(in srgb, var(--gold) 7%, transparent); font-size: 13.5px; }
+
+/* ---------- the tour ("Show me around") ---------- */
+.tour { position: fixed; inset: 0; z-index: 950; }
+.tour.dim { background: rgb(0 0 0 / .6); }
+.tour-hole { position: fixed; border-radius: 12px; box-shadow: 0 0 0 9999px rgb(0 0 0 / .6); outline: 2px solid var(--accent); pointer-events: none; }
+.tour-hole[hidden] { display: none; }
+.tour-tip { position: fixed; width: min(340px, calc(100vw - 24px)); display: grid; gap: 6px; padding: 14px 16px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 20px 60px #000c; }
+.tour-step { font-size: 11px; font-weight: 600; color: var(--muted); }
+.tour-tip h3 { margin: 0; font-size: 16px; }
+.tour-tip p { margin: 0; font-size: 13px; line-height: 1.5; }
+.tour-actions { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.tour-actions .spacer { flex: 1; }
+.tour-actions [hidden] { display: none; }

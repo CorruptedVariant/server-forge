@@ -1,5 +1,5 @@
 // BeamMP: multiplayer for BeamNG.drive. The server is BeamMP's own program (github.com/BeamMP/BeamMP-Server), one file
-// for Windows or Linux, with everything else in ServerConfig.toml next to it. Server Forge sets its own values in the
+// for Windows or Linux, with everything else in ServerConfig.toml next to it. HAMR sets its own values in the
 // [General] section before every start and keeps everything else (comments, [Misc], keys added by newer versions).
 // The server needs an AuthKey from keymaster.beammp.com (free, Discord login) to start. It reads typed commands from a
 // pipe: `exit` stops it, `say`, `kick`, `list` and `status` work from the Console tab. Mods for players (cars, maps) are
@@ -38,7 +38,7 @@ const MAPS = [
 ];
 const mapPath = (level: string) => `/levels/${level}/info.json`;
 
-/** The server program in a folder: Server Forge's own name first, then the names BeamMP's downloads have. */
+/** The server program in a folder: HAMR's own name first, then the names BeamMP's downloads have. */
 export function beammpExe(dir: string): string | null {
   const names = isLinux ? [LINUX_EXE] : [WIN_EXE];
   for (const n of names) if (existsSync(path.join(dir, n))) return path.join(dir, n);
@@ -277,7 +277,7 @@ export const beammp: GameModule = {
 
   defaults: () => ({
     serverName: 'My BeamMP Server',
-    description: 'A BeamMP server run by Server Forge',
+    description: 'A BeamMP server run by HAMR',
     authKey: '',
     public: false,
     port: 30814,

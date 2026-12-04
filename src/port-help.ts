@@ -1,5 +1,5 @@
 // "Let players outside your network join": which ports to forward on the router for a server, to which address, and
-// problems Server Forge can spot (e.g. a Bedrock server-udp-ports line still holding an old public IP).
+// problems HAMR can spot (e.g. a Bedrock server-udp-ports line still holding an old public IP).
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { isIP } from 'node:net';
@@ -182,7 +182,7 @@ export async function portHelp(record: ServerRecord, connection: { port: number 
         `Leave server-ip empty to listen on all interfaces. If the console says ready but there is no TCP listener on port ${gamePort}, set server-ip to the host's LAN IPv4, then restart. This restored the listener on TrueNAS.`,
         'Fixed gameplay ports are optional on networks that allow UDP and its return traffic. For the setup that worked on TrueNAS, use one explicit UDP port per simultaneous player. Put the public IPv4 in each server-udp-ports mapping. Each entry is PUBLIC_IP:OUTSIDE_PORT:INSIDE_PORT.',
         'ASN Converter Test used 19442 for the main port and UDP 19450–19464 for 15 players. The tested Bedrock build rejected more than 16 explicit mappings. Check the startup console before using larger pools.',
-        'Allow the ports shown in the host firewall. Stop Bedrock before editing server.properties in the Files tab, then start it again. Server Forge updates mappings that use the previous public IPv4 when it detects a change. Restart a running server to apply the new address.',
+        'Allow the ports shown in the host firewall. Stop Bedrock before editing server.properties in the Files tab, then start it again. HAMR updates mappings that use the previous public IPv4 when it detects a change. Restart a running server to apply the new address.',
         'Test an actual join from outside your network using the public IPv4 and main port, such as a laptop on a phone hotspot. If the TCP port answers but joining stalls, recheck the advertised IP and gameplay UDP rules.',
       );
     }
@@ -199,7 +199,7 @@ export async function portHelp(record: ServerRecord, connection: { port: number 
     notes.push('Players join from the Join Game tab → Add server, with your public IP and port.');
   } else if (record.game === 'spaceengineers') {
     forwards.push({ protocol: 'UDP', ports: String(port ?? 27016), why: 'The game port players connect to.' });
-    notes.push('Don’t forward the Remote API port: only Server Forge on this system uses it.');
+    notes.push('Don’t forward the Remote API port: only HAMR on this system uses it.');
     notes.push('Players join from the in-game server list (Public) or Join Game → the IP and port.');
   } else if (record.game === 'satisfactory') {
     forwards.push({ protocol: 'TCP & UDP', ports: String(port ?? 7777), why: 'The game port; the server’s HTTPS API (used by the in-game Server Manager) is on it too.' });

@@ -7,7 +7,7 @@ import path from 'node:path';
 export const rootDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const dataDir = process.env.PANEL_DATA_DIR ?? path.join(rootDir, 'data');
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-// On Linux (and in the container) only the account running Server Forge may read its data: it holds the desktop login
+// On Linux (and in the container) only the account running HAMR may read its data: it holds the desktop login
 // key, node keys, session and password hashes. A folder made by an older version had the default (everyone may read).
 if (process.platform !== 'win32') {
   try {

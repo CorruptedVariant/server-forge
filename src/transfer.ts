@@ -162,7 +162,7 @@ export function beginReceive(input: { record: ServerRecord; platform: string; pa
   const src = input?.record;
   if (!src || typeof src !== 'object' || typeof src.game !== 'string' || typeof src.installDir !== 'string') throw new Error('That move request is missing the server details.');
   const module = Object.hasOwn(GAMES, src.game) ? GAMES[src.game] : undefined;
-  if (!module) throw new Error("This system's Server Forge doesn't know that game. Update it first.");
+  if (!module) throw new Error("This system's HAMR doesn't know that game. Update it first.");
   if (isLinux && module.linux === 'unavailable') throw new Error(`${module.name} servers can't run on Linux.`);
   const parts = Array.isArray(input.parts) ? input.parts.filter((p): p is TransferPart => PARTS.includes(p)) : [];
   if (!parts.includes('server')) throw new Error('That move request has no server files.');
@@ -264,7 +264,7 @@ export function receivePart(token: string, part: TransferPart, body: Readable): 
   if (!dir) throw new Error(`Unexpected part "${part}".`);
   if (i.received.has(part)) throw new Error(`The ${part} files have already arrived.`);
   mkdirSync(dir, { recursive: true });
-  // --no-same-owner: files belong to whoever runs Server Forge here, not the user ids of the old system.
+  // --no-same-owner: files belong to whoever runs HAMR here, not the user ids of the old system.
   const tar = spawn(TAR, ['-xf', '-', ...(isLinux ? ['--no-same-owner'] : []), '-C', dir], { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
   let errors = '';
   tar.stderr.on('data', (d) => (errors = (errors + d.toString()).slice(-2000)));

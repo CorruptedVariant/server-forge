@@ -1,9 +1,10 @@
-// Container supervisor: stop game servers through SF before Docker terminates their namespace.
+// Container supervisor: stop game servers through HAMR before Docker terminates their namespace.
 import { spawn } from 'node:child_process';
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
-const data = process.env.PANEL_DATA_DIR || '/srv/server-forge/data';
+// 0.16.0's image and compose files mount /srv/hamr; until then /srv/server-forge.
+const data = process.env.PANEL_DATA_DIR || (existsSync('/srv/hamr') ? '/srv/hamr/data' : '/srv/server-forge/data');
 mkdirSync(data, { recursive: true });
 for (const dir of ['GameServers', 'tmp', 'clamav']) mkdirSync(path.join(process.env.HOME, dir), { recursive: true });
 const configFile = path.join(data, 'config.json');
@@ -23,13 +24,13 @@ async function request(method, route, body, cookie = '') {
   return { value, cookie: r.headers.getSetCookie().map(c => c.split(';')[0]).join('; ') };
 }
 // Bootstrap only through the loopback API. The owner gets a random starting password, shown in this container's log
-// (TrueNAS: Apps → server-forge → Logs) until they choose their own on first login; SF then deletes the file.
+// (TrueNAS: Apps → server-forge → Logs) until they choose their own on first login; HAMR then deletes the file.
 const ownerFile = path.join(data, 'container-owner.json');
 function showStartingLogin() {
   if (!existsSync(ownerFile)) return;
   const { username, password } = JSON.parse(readFileSync(ownerFile, 'utf8'));
   const port = config.remote?.port ?? 8191;
-  console.log(['', '==================== Server Forge first login ====================', `  Open:      https://<this system's address>:${port}`, `  Username:  ${username}`, `  Password:  ${password}`, '  You choose your own password after logging in, and this message stops.', '==================================================================', ''].join('\n'));
+  console.log(['', '==================== HAMR first login ====================', `  Open:      https://<this system's address>:${port}`, `  Username:  ${username}`, `  Password:  ${password}`, '  You choose your own password after logging in, and this message stops.', '==================================================================', ''].join('\n'));
 }
 async function initialize() {
   for (let i = 0; i < 60 && !finished; i++) {
@@ -60,7 +61,7 @@ async function initialize() {
 }
 initialize().catch(error => console.error('Initialization failed: ' + error.message));
 
-// ClamAV signatures for SF's mod scans: fetched on start, then twice a day. Until the first download finishes, scans
+// ClamAV signatures for HAMR's mod scans: fetched on start, then twice a day. Until the first download finishes, scans
 // report "no virus scanner" as on a Linux system without ClamAV.
 let freshclam = null;
 function updateSignatures() {
