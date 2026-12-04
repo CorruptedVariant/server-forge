@@ -1,5 +1,14 @@
 # Changelog
 
+## HAMR Mods 0.8.0
+
+SF Mod Manager is now HAMR Mods.
+
+- **New name: HAMR Mods**, the player app for HAMR (Server Forge is now HAMR, Hosting And Mod Relay). Your games, profiles, servers and mods are kept, and it updates the same way.
+- **New look:** the same layout and colours as HAMR: Neon blue (the default), Orange or Graphite, plus any colour from the wheel, in Classic or Neon UI. New icon: HAMR's twin server racks with a download badge.
+- **New mod links:** links shared by a server now start with `hamrmods://`. Your saved `thmods://` links are converted automatically, and old links keep working until April 3, 2027.
+- **Updates now follow the Beta channel:** until 1.0.0, HAMR Mods offers every new Beta as soon as it's out, not only full versions.
+
 ## HAMR 0.15.0
 
 Server Forge is now HAMR, with a new layout, new colours and a live logo.
