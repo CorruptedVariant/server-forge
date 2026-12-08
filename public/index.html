@@ -49,7 +49,7 @@
 <section id="viewApp" class="app" hidden>
   <!-- The command bar (VAYTA's layout): name, the main places by name, find, live totals, look, settings, account. -->
   <header class="topbar">
-    <div class="brand"><img src="/logo.svg" alt="" width="40" height="40" id="brandLogo"><span>HAMR</span><small class="brand-credit">Created by CorruptedVariant</small></div>
+    <div class="brand"><img src="/logo.svg" alt="" width="40" height="40" id="brandLogo"><span>HAMR</span><span class="version brand-version" id="brandVersion"></span><small class="brand-credit">Created by CorruptedVariant</small></div>
     <nav class="top-tools" aria-label="Main">
       <button type="button" class="tt" id="btnFleet" title="Fleet: every system and server at a glance, and what needs you"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span>Fleet</span></button>
       <button type="button" class="tt" id="btnSystems" data-global="panel.settings" title="Your linked systems (nodes)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10M7 17h10M12 7v10"/><circle cx="5" cy="7" r="2"/><circle cx="19" cy="7" r="2"/><circle cx="5" cy="17" r="2"/><circle cx="19" cy="17" r="2"/></svg><span>Systems</span></button>
@@ -61,6 +61,7 @@
     <button type="button" class="top-search" id="btnFind" title="Find a server (Ctrl+K)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Find a server, player or setting…</span><kbd>Ctrl K</kbd></button>
     <div class="top-rings" id="topRings" hidden></div>
     <div class="top-icons">
+      <button type="button" class="icon-btn team-btn" id="btnTeam" title="Team: who is working on your systems right now, and what they did" aria-label="Team" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.9-3.2 3.2-5 6-5s5.1 1.8 6 5"/><circle cx="17" cy="9.5" r="2.5"/><path d="M16.5 14.6c2.2.2 3.8 1.7 4.5 4.4"/></svg><span class="team-count" id="teamCount" hidden></span></button>
       <button type="button" class="icon-btn" id="btnTheme" title="Look and colour" aria-label="Look and colour" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg></button>
       <button type="button" class="icon-btn" data-global="users.manage|panel.settings|audit.view" id="btnSettings" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
       <button type="button" class="icon-btn" id="btnUser" title="Your account" aria-label="Your account" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="3.5"/><path d="M5.5 19.5c1.3-3 3.7-4.5 6.5-4.5s5.2 1.5 6.5 4.5"/><circle cx="12" cy="12" r="10"/></svg></button>
@@ -80,6 +81,13 @@
       <div class="up-credits">
         <span class="credit">Created by CorruptedVariant · <a href="https://github.com/CorruptedVariant/sf-mod-manager-releases/releases/latest" target="_blank" rel="noopener" title="The player mod manager: keeps players' mods matched to your server">Get the player mod manager</a></span>
       </div>
+    </div>
+    <div class="top-pop team-pop" id="teamPop" hidden>
+      <div class="tp-h">Working now</div>
+      <div class="team-list" id="teamPeople"></div>
+      <div class="tp-h" id="teamRecentHead">Recently</div>
+      <div class="team-list team-recent" id="teamRecent"></div>
+      <p class="muted small-text team-note">Everyone using these systems shows here, on this panel and on any other HAMR panel linked to the same systems.</p>
     </div>
     <div class="top-pop theme-pop" id="themePop" hidden>
       <div class="tp-h">Colour</div>
@@ -139,15 +147,22 @@
             <strong id="svUpdateTitle">Updating game server</strong>
             <span id="svUpdatePercent"></span>
           </div>
-          <div class="server-update-track" id="svUpdateTrack" role="progressbar" aria-labelledby="svUpdateTitle" aria-describedby="svUpdateStep">
+          <div class="server-update-track" id="svUpdateTrack" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="svUpdateTitle" aria-describedby="svUpdateStep">
             <span id="svUpdateFill"></span>
           </div>
+          <ol class="server-update-steps" id="svUpdateSteps" hidden></ol>
           <p id="svUpdateStep"></p>
+          <p class="server-update-times" id="svUpdateTimes" hidden></p>
+        </section>
+        <section class="server-update-result" id="svUpdateResult" role="status" hidden>
+          <span class="sur-icon" id="svUpdateResultIcon" aria-hidden="true"></span>
+          <div class="sur-text"><strong id="svUpdateResultTitle"></strong><span id="svUpdateResultMsg"></span></div>
+          <button type="button" class="ghost small" id="svUpdateResultClose" title="Hide" aria-label="Hide">✕</button>
         </section>
         <div class="server-head" id="svHead">
           <span id="svIcon"></span>
           <div class="sv-main">
-            <div class="server-title"><span id="svName"></span> <span class="pill" id="svStatus"></span> <span class="tag" id="svGame" hidden></span></div>
+            <div class="server-title"><span id="svName"></span> <span class="pill" id="svStatus"></span> <span class="tag" id="svGame" hidden></span> <span class="team-here" id="svHere" hidden></span></div>
             <div class="sv-sub" id="svMeta"></div>
           </div>
           <div class="controls">
@@ -1023,6 +1038,11 @@
           <h3>Use this system as a node</h3>
           <p class="muted">Lets a HAMR on another system (e.g. your main system) manage this system's servers. Needs Remote access on (above).
             The code holds a key that can run this system's servers and, if Tavern Vault is in node mode here, see and manage its storage (but not manage users or settings): treat it like a password, and don't paste it into chats.</p>
+          <div class="linked-panels" id="linkedPanelsBox" hidden>
+            <h4>Panels linked to this system</h4>
+            <p class="muted small-text">Other HAMR panels that manage this system, and who used them. Everyone here sees what the others are doing.</p>
+            <div id="linkedPanels" class="node-list"></div>
+          </div>
           <div class="btn-row"><button id="btnNodeCode">Make a node code</button><span class="muted small-text" id="nodeCodeStatus"></span></div>
           <div class="with-button" id="nodeCodeBox" hidden>
             <input id="nodeCodeValue" readonly class="mono">

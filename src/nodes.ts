@@ -14,6 +14,7 @@ import { readJson, writeJson } from './store.ts';
 import { events } from './events.ts';
 import { isLegacyKey, legacyAccepted, legacyExpired } from './legacy.ts';
 import { logActivity } from './audit.ts';
+import { panelHeaders, type Presence, type TeamActivity } from './team.ts';
 
 export interface NodeRecord {
   id: string;
@@ -38,6 +39,8 @@ interface NodeState {
   retry: NodeJS.Timeout | null;
   offlineTimer: NodeJS.Timeout | null;
   restarting: boolean;
+  /** Who the node says is working on it (team.ts), by the node's own server ids remapped to this panel's. */
+  presence?: Presence[];
 }
 
 const FILE = 'nodes.json';
@@ -118,7 +121,8 @@ export async function nodeRequest(
         port: node.port,
         method,
         path,
-        headers: { Authorization: `Bearer ${node.key}`, ...opts.headers },
+        // Which panel this is (and, when passed in, who): the node shows it to everyone working on it (team.ts).
+        headers: { Authorization: `Bearer ${node.key}`, ...panelHeaders(), ...opts.headers },
         // The already-checked connection above (no agent: it's used for this one request only).
         createConnection: () => socket,
         timeout: opts.timeoutMs ?? 30_000,
@@ -321,7 +325,27 @@ function handleEvent(node: NodeRecord, event: string, data: string) {
       s.restarting = d.status === 'restarting';
       events.emit('nodes');
       break;
+    // Who is working on the node and what they did, from every panel linked to it (team.ts).
+    case 'team-presence':
+      s.presence = (Array.isArray(d.presence) ? d.presence : []).map((p: Presence) => ({ ...p, serverId: p.serverId ? remoteId(node.id, p.serverId) : null }));
+      events.emit('team-presence');
+      break;
+    case 'team-activity': {
+      const a = d as TeamActivity;
+      events.emit('remote-team-activity', { ...a, serverId: a.serverId ? remoteId(node.id, a.serverId) : null, node: node.name });
+      break;
+    }
   }
+}
+
+/** Everyone a node says is working on it right now, with this panel's server ids. Empty while it's offline. */
+export function remotePresence(): (Presence & { nodeId: string; node: string })[] {
+  const out: (Presence & { nodeId: string; node: string })[] = [];
+  for (const n of nodes) {
+    const s = states.get(n.id);
+    if (s?.online) for (const p of s.presence ?? []) out.push({ ...p, nodeId: n.id, node: n.name });
+  }
+  return out;
 }
 
 function applyServerList(node: NodeRecord, s: NodeState, list: Record<string, unknown>[]) {

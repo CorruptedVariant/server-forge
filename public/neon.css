@@ -115,6 +115,19 @@
 .neon .server-update-track, .neon .server-update-rail {
   box-shadow: 0 0 8px color-mix(in srgb, var(--amber) 40%, transparent);
 }
+.neon .server-update-track > span { background: linear-gradient(90deg, color-mix(in srgb, var(--amber) 70%, #fff0), var(--amber)); box-shadow: 0 0 10px var(--amber); transition: width .8s ease; }
+.neon .server-update-steps .sus-mark { background: #ffffff08; border-color: var(--line); }
+.neon .server-update-steps .sus-done .sus-mark { background: var(--green); border-color: transparent; box-shadow: 0 0 8px color-mix(in srgb, var(--green) 60%, transparent); }
+.neon .server-update-steps .sus-active .sus-mark { border-color: var(--amber); box-shadow: 0 0 10px color-mix(in srgb, var(--amber) 55%, transparent); animation: sus-pulse 1.6s ease-in-out infinite; }
+@keyframes sus-pulse { 50% { box-shadow: 0 0 3px color-mix(in srgb, var(--amber) 30%, transparent); } }
+.neon .server-update-result {
+  background: color-mix(in srgb, var(--panel-2) 80%, transparent); border-color: var(--line);
+  backdrop-filter: blur(10px);
+}
+.neon .server-update-result.sur-done { border-color: color-mix(in srgb, var(--green) 60%, transparent); box-shadow: inset 0 0 22px color-mix(in srgb, var(--green) 9%, transparent); }
+.neon .server-update-result.sur-done .sur-icon { box-shadow: 0 0 10px color-mix(in srgb, var(--green) 60%, transparent); }
+.neon .server-update-result.sur-failed { border-color: color-mix(in srgb, var(--red) 60%, transparent); box-shadow: inset 0 0 22px color-mix(in srgb, var(--red) 9%, transparent); }
+.neon .server-update-result.sur-failed .sur-icon { box-shadow: 0 0 10px color-mix(in srgb, var(--red) 60%, transparent); }
 .neon .srv-icon.side .dot { border-color: #12131c; box-shadow: 0 0 6px var(--c); }
 
 /* ---------- tabs: quiet until chosen; the chosen one gets the running edge ---------- */
@@ -350,3 +363,11 @@
 .neon .tour-hole { border-radius: 14px; outline-color: color-mix(in srgb, var(--accent) 80%, transparent); box-shadow: 0 0 0 9999px rgb(0 0 0 / .62), 0 0 26px color-mix(in srgb, var(--accent) 45%, transparent); transition: left .3s, top .3s, width .3s, height .3s; }
 .neon-still .tour-hole { transition: none; }
 .neon .settings-thanks { border-color: color-mix(in srgb, var(--gold) 30%, var(--line)); }
+
+/* Team: same parts, with the glass look and a soft glow for people who are here. */
+.neon .team-count { box-shadow: 0 0 10px color-mix(in srgb, var(--green) 70%, transparent); }
+.neon .team-btn.has-others { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); }
+.neon .team-row { border-color: var(--line); background: #ffffff05; border-radius: 12px; }
+.neon .team-dot { box-shadow: 0 0 8px var(--green); }
+.neon .team-act { border-color: var(--line); }
+.neon .team-here { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); background: color-mix(in srgb, var(--green) 12%, #ffffff05); box-shadow: 0 0 12px color-mix(in srgb, var(--green) 25%, transparent); }

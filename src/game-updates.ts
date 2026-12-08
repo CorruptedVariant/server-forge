@@ -245,6 +245,13 @@ export async function checkUpdates(force = false, only?: string) {
   if (errors.length && only) throw new Error(errors.join(' '));
 }
 
+/** After an update restart: waits until the game says it's ready for players (at most 10 minutes), or it stops. */
+async function waitUntilReady(inst: ReturnType<typeof getInstance>) {
+  const until = Date.now() + 10 * 60_000;
+  while (Date.now() < until && !inst.readyAt && inst.status === 'starting') await new Promise((r) => setTimeout(r, 1000));
+  if (inst.status === 'crashed') throw new Error('The server crashed while starting after the update. The backup made before the update can be restored from Backups.');
+}
+
 /** Waits for a server's current job (backup/install) to finish; throws if it failed. */
 async function waitForJob(serverId: string, jobId: string) {
   for (;;) {
@@ -264,11 +271,12 @@ export async function updateGame(serverId: string, opts: { countdownMinutes?: nu
   const src = SOURCES[updateKey(inst)];
   if (!src) throw new Error(`${inst.module.name} servers can't be updated this way.`);
   if (inst.isUpdating) throw new Error('This server is already updating.');
-  inst.setUpdatePhase('preparing');
   const target = latest.get(updateKey(inst))?.version;
   const targetLabel = target ? `${src.name} ${inst.record.game === 'valheim' ? `build ${target}` : target}` : `the latest ${src.name} version`;
+  const wasRunning = inst.isRunning;
+  inst.beginUpdate(targetLabel, { wasRunning, auto: opts.auto });
+  let ended = false;
   try {
-    const wasRunning = inst.isRunning;
     inst.log(`${opts.auto ? 'Automatic update' : opts.force ? 'Forced update' : 'Update'} to ${targetLabel} started.`);
     if (wasRunning) {
       inst.setUpdatePhase('stopping');
@@ -278,6 +286,8 @@ export async function updateGame(serverId: string, opts: { countdownMinutes?: nu
         const went = await inst.countdownThen('stop', marks, `Server updating to ${targetLabel} in {time}. Back in a few minutes!`, `update to ${targetLabel}`);
         if (!went) {
           inst.log('Update cancelled (the countdown was cancelled).');
+          inst.endUpdate('cancelled', 'The countdown was cancelled, so nothing was changed.');
+          ended = true;
           return { cancelled: true };
         }
       } else {
@@ -304,12 +314,21 @@ export async function updateGame(serverId: string, opts: { countdownMinutes?: nu
     if (wasRunning) {
       inst.setUpdatePhase('restarting');
       await inst.start({ afterUpdate: true });
+      await waitUntilReady(inst);
     }
     inst.log(`Updated to ${targetLabel}.`);
+    inst.endUpdate('done', wasRunning
+      ? (inst.readyAt ? 'The server is back up and ready for players.' : "The server was started again (it hasn't reported ready yet).")
+      : 'The server was stopped before, so it was left stopped.');
+    ended = true;
     events.emit('game-update', { serverId, ...updateInfo(inst) });
     return { cancelled: false };
+  } catch (err) {
+    inst.endUpdate('failed', (err as Error).message);
+    ended = true;
+    throw err;
   } finally {
-    inst.setUpdatePhase(null);
+    if (!ended) inst.endUpdate('failed', 'The update stopped unexpectedly.');
   }
 }
 

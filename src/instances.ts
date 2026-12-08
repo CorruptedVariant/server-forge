@@ -4,7 +4,7 @@ import { hytale } from './games/hytale.ts';
 import { events } from './events.ts';
 import { bin, exampleFolder, findOnPath, isLinux, stateFolder, wineHelp } from './platform/host.ts';
 import { RUNNER_NAMES, SHARED_FOLDER_NAMES, STATE_FOLDER_NAMES, installedDataDirs as panelDataDirs } from './platform/names.ts';
-import { runningJob, startJob, jobsFor } from './jobs.ts';
+import { runningJob, startJob, jobsFor, type JobInfo } from './jobs.ts';
 import { readlinkSync, existsSync, renameSync, statSync, openSync, readSync, closeSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync, copyFileSync, rmSync } from 'node:fs';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -151,6 +151,37 @@ const UPDATE_STEPS = {
   installing: 'Installing the update…',
   restarting: 'Starting the server again…',
 };
+type UpdatePhase = keyof typeof UPDATE_STEPS;
+type TimedPhase = 'stopping' | 'backup' | 'installing' | 'restarting';
+/** Short names for the progress bar's step list. */
+const UPDATE_STEP_NAMES: Record<TimedPhase, string> = {
+  stopping: 'Warn & stop',
+  backup: 'Backup',
+  installing: 'Install',
+  restarting: 'Start again',
+};
+/** Guesses (ms) for a step this server has never timed. */
+const UPDATE_STEP_GUESS: Record<TimedPhase, number> = { stopping: 20_000, backup: 30_000, installing: 90_000, restarting: 45_000 };
+
+/** One game update from start to finish, shown as the progress bar on the server page and in the server list. */
+interface UpdateRun {
+  target: string;
+  auto: boolean;
+  startedAt: number;
+  phases: TimedPhase[];
+  phase: UpdatePhase;
+  phaseStartedAt: number;
+  /** How long finished steps took. */
+  took: Partial<Record<TimedPhase, number>>;
+}
+/** How the last update ended, kept for a few minutes so the page can say so. */
+interface UpdateResult {
+  outcome: 'done' | 'failed' | 'cancelled';
+  target: string;
+  message: string;
+  startedAt: number;
+  finishedAt: number;
+}
 
 class ServerInstance {
   record: ServerRecord;
@@ -168,15 +199,88 @@ class ServerInstance {
   private crashTimes: number[] = [];
   private tailTimer: NodeJS.Timeout | null = null;
   private busy = false;
-  private updatePhase: keyof typeof UPDATE_STEPS | null = null;
+  private updatePhase: UpdatePhase | null = null;
+  private updateRun: UpdateRun | null = null;
+  private updateResult: UpdateResult | null = null;
 
   get isUpdating() {
     return this.updatePhase !== null || runningJob(this.id)?.kind === 'update';
   }
 
-  setUpdatePhase(phase: keyof typeof UPDATE_STEPS | null) {
+  /** Starts tracking a game update. `wasRunning`: it has a warn-and-stop step and a start-again step. */
+  beginUpdate(target: string, opts: { wasRunning: boolean; auto?: boolean }) {
+    const now = Date.now();
+    const phases: TimedPhase[] = opts.wasRunning ? ['stopping', 'backup', 'installing', 'restarting'] : ['backup', 'installing'];
+    this.updateRun = { target, auto: !!opts.auto, startedAt: now, phases, phase: 'preparing', phaseStartedAt: now, took: {} };
+    this.updateResult = null;
+    this.setUpdatePhase('preparing');
+  }
+
+  setUpdatePhase(phase: UpdatePhase | null) {
+    const run = this.updateRun;
+    if (run && this.updatePhase && this.updatePhase !== 'preparing') run.took[this.updatePhase as TimedPhase] = Date.now() - run.phaseStartedAt;
     this.updatePhase = phase;
+    if (run && phase) {
+      run.phase = phase;
+      run.phaseStartedAt = Date.now();
+    }
     events.emit('state', this.id);
+  }
+
+  /** Ends the update: remembers how long each step took (when it finished) and how it ended. */
+  endUpdate(outcome: UpdateResult['outcome'], message: string) {
+    const run = this.updateRun;
+    this.setUpdatePhase(null);
+    if (run) {
+      this.updateResult = { outcome, target: run.target, message, startedAt: run.startedAt, finishedAt: Date.now() };
+      if (outcome === 'done') {
+        // The countdown length is the owner's choice, so only the stop itself (after the countdown) is remembered.
+        const took = { ...run.took };
+        if (took.stopping !== undefined) delete took.stopping;
+        this.record = { ...this.record, updateTimings: { ...this.record.updateTimings, ...took } };
+        rememberRecord(this);
+      }
+    }
+    this.updateRun = null;
+    events.emit('state', this.id);
+  }
+
+  /** What the progress bar shows: the steps with their estimates, where it is now, and the countdown if one runs. */
+  private updateProgress(job: JobInfo | null) {
+    const run = this.updateRun;
+    if (!run) return null;
+    const known = this.record.updateTimings ?? {};
+    const steps = run.phases.map((key) => {
+      const took = run.took[key];
+      // Warn & stop: the countdown's own length plus a short stop.
+      let estimate = known[key] ?? UPDATE_STEP_GUESS[key];
+      if (key === 'stopping' && this.countdown && run.phase === 'stopping') estimate = Math.max(0, this.countdown.endsAt - run.phaseStartedAt) + (known.stopping ?? 15_000);
+      return {
+        key,
+        name: UPDATE_STEP_NAMES[key],
+        state: took !== undefined ? 'done' : key === run.phase ? 'active' : 'waiting',
+        took: took ?? null,
+        estimate,
+        timed: key in known,
+      };
+    });
+    return {
+      target: run.target,
+      auto: run.auto,
+      startedAt: run.startedAt,
+      phase: run.phase,
+      phaseStartedAt: run.phaseStartedAt,
+      steps,
+      jobProgress: job?.progress ?? null,
+      countdownEndsAt: run.phase === 'stopping' ? this.countdown?.endsAt ?? null : null,
+      now: Date.now(),
+    };
+  }
+
+  /** How the last update ended, for 10 minutes. */
+  private recentUpdateResult() {
+    const r = this.updateResult;
+    return r && Date.now() - r.finishedAt < 10 * 60_000 ? r : null;
   }
   private readinessProbe = false;
   private nextReadinessProbe = 0;
@@ -818,10 +922,13 @@ class ServerInstance {
     const job = jobsFor(this.id).at(-1) ?? null;
     const activeJob = job?.status === 'running' ? job : null;
     const updateJob = activeJob?.kind === 'update' || (activeJob?.kind === 'backup' && this.updatePhase === 'backup')
+      || (activeJob?.kind === 'install' && this.updatePhase === 'installing')
       ? activeJob : null;
     const update = updateJob
       ? { step: updateJob.kind === 'backup' ? `Backup: ${updateJob.step}` : updateJob.step, progress: updateJob.progress }
       : this.updatePhase ? { step: UPDATE_STEPS[this.updatePhase], progress: null } : null;
+    // The full picture (steps, timings, countdown) for the progress bar; older panels just read step/progress.
+    if (update) Object.assign(update, { run: this.updateProgress(updateJob) });
     return {
       id: this.id,
       game: this.record.game,
@@ -844,6 +951,7 @@ class ServerInstance {
       live,
       job,
       update,
+      updateResult: this.recentUpdateResult(),
       canInstall: !!this.module.install,
       canCommand: this.takesCommands,
       countdown: this.countdown,
@@ -955,6 +1063,11 @@ class ServerInstance {
 // ---------- Registry ----------
 
 const instances = new Map<string, ServerInstance>();
+
+/** Saves a server's record after the instance changed it itself. */
+function rememberRecord(inst: ServerInstance) {
+  if (instances.get(inst.id) === inst) saveServers();
+}
 
 function saveServers() {
   writeJson(SERVERS_FILE, [...instances.values()].map((i) => i.record));

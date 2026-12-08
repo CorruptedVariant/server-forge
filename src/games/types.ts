@@ -38,6 +38,8 @@ export interface ServerRecord {
   autoUpdate?: boolean;
   /** When it was archived: kept with its files, but hidden from the server list and never started or updated. */
   archivedAt?: number;
+  /** How long each step of the last game update took (ms), for the update progress bar's time-left estimate. */
+  updateTimings?: Partial<Record<'stopping' | 'backup' | 'installing' | 'restarting', number>>;
 }
 
 export interface Player {

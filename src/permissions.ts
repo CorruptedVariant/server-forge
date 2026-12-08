@@ -136,6 +136,9 @@ export interface Principal {
   /** The owner can do everything. */
   owner: boolean;
   grants: Grants;
+  /** A person working through another HAMR panel linked to this system with an API key (team.ts): `name` is then
+   *  that person, and this is their panel. */
+  via?: { id: string; name: string };
 }
 
 /** Permissions that come with others (sending commands shows the console, editing files shows them). */

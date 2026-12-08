@@ -1,5 +1,21 @@
 # Changelog
 
+## HAMR 0.16.0-beta.1
+
+Working together: see who else is on your systems and what they're doing, and open any server's files in Explorer.
+
+- **Team (top bar, next to the colour button):** everyone using your systems right now: people on this panel, and people on other HAMR panels linked to the same systems (for example friends who also manage your nodes). For each person it shows their name, their panel (PC name) and the server and tab they have open (click it to go there). A number shows how many others are on. Below that, **Recently** lists what people did across your systems.
+- **"Who's here" on servers:** a server shows a chip next to its name when someone else has it open, with the tab they're on (for example "👥 bob (Files)").
+- **Live notices:** when someone else changes something (starts a server, edits a file, makes a backup…), a short message says who did it and from which panel.
+- **Clear names in the activity log:** on a node, actions from a linked panel are logged with the person and their panel ("bob (BOBS-PC)") instead of only the link key's name.
+- **Which panels manage which systems:** Systems shows, for each linked system, which other panels also manage it and who used them recently. A system used as a node lists the panels linked to it (Use this system as a node).
+- **Open in Explorer for every server:** the Files tab's **Open in Explorer** now works for servers on other systems too. Windows Explorer opens their files as a network folder through this panel, so you can copy, open, rename and delete them as usual, with your normal permissions. Works on the PC the panel runs on. Windows limits single downloads this way to 50 MB.
+- **Download a backup to your PC:** each backup in a server's Backups tab now has **Download**, also for servers on other systems. (Keeping copies of a node's backups on this panel's system, and moving a server to this system, were already there: Backups → Copy to this system now, and ⇄ Move.)
+- **Game update progress:** while a server updates, its page shows which version it's updating to, every step (Warn & stop, Backup, Install, Start again) with a tick and the time each took, the overall percent, when it started, how long it has run and roughly how long is left. Time left comes from how long this server's last update took (the first update shows a rough guess). During the countdown it shows when the server will stop. The server list shows the current step, percent and time left too. "Start again" now waits until the server is actually ready for players. Afterwards a note says it finished (and how long it took), failed (with the reason) or was cancelled.
+- **Version in the top left again**, next to the HAMR name.
+- **Fix:** on Fleet, system cards could overlap when several systems didn't fit side by side. They now wrap onto a second row, and long server names are shortened.
+- **Fix:** Open in Explorer on a server on another system did nothing.
+
 ## HAMR Mods 0.8.0
 
 SF Mod Manager is now HAMR Mods.

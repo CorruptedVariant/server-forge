@@ -51,6 +51,8 @@ import {
   type Preset,
 } from './permissions.ts';
 import { logActivity, readActivity } from './audit.ts';
+import { initDav, makeDavLink, isDavRequest, handleDav, wakeWebClient } from './webdav.ts';
+import { panelSelf, panelHeaders, callerOf, noteCaller, listLinkedPanels, forgetKey, setPresence, listPresence, noteActivity, recentActivity, type TeamActivity } from './team.ts';
 import { readChat, recordChat } from './chat.ts';
 import { cloneServer } from './clone.ts';
 import { transferInfo, packPart, beginReceive, receivePart, finishReceive, abortReceive, type TransferPart } from './transfer.ts';
@@ -67,7 +69,7 @@ import {
   sendBack,
   deleteMasterBackup,
 } from './master-backups.ts';
-import { listNodes, addNode, removeNode, renameNode, getNode, nodeJson, nodeRequest, remoteServers, remoteId, parseRemoteId, isRemoteId, startNodes, legacyNodes, renewNodeLink } from './nodes.ts';
+import { listNodes, remotePresence, addNode, removeNode, renameNode, getNode, nodeJson, nodeRequest, remoteServers, remoteId, parseRemoteId, isRemoteId, startNodes, legacyNodes, renewNodeLink } from './nodes.ts';
 import { LEGACY_UNTIL, legacyAccepted, legacyExpired } from './legacy.ts';
 import { checkUpdates, updateInfo, updateGame, startUpdateChecks, updatesSupported, updateKey } from './game-updates.ts';
 import { checkAppUpdate, appUpdateInfo, startAppUpdateChecks } from './app-updates.ts';
@@ -201,8 +203,11 @@ function visibleSnapshot<T extends { id: string; settings: Record<string, unknow
   return { ...snap, settings, permissions };
 }
 
-function audit(p: Principal, message: string) {
-  logActivity({ at: Date.now(), who: p.name, kind: p.kind, id: p.id, what: message });
+/** Logs it, and (unless `quiet`) tells everyone working on this system (team.ts). */
+function audit(p: Principal, message: string, quiet = false) {
+  const self = panelSelf();
+  logActivity({ at: Date.now(), who: p.via ? `${p.name} (${p.via.name})` : p.name, kind: p.kind, id: p.id, what: message });
+  if (!quiet) noteActivity({ at: Date.now(), who: p.name, panelId: p.via?.id ?? self.id, panel: p.via?.name ?? self.name, what: message, serverId: null });
 }
 
 // ---------- live updates (Server-Sent Events) ----------
@@ -231,6 +236,33 @@ events.on('world-check', (payload: { serverId: string; phase: string }) => {
   const data = `event: world-check\ndata: ${JSON.stringify(payload)}\n\n`;
   for (const [res, p] of streams) if (can(p, 'view', payload.serverId)) res.write(data);
 });
+// ---------- working together (team.ts) ----------
+
+/** Requests (and so live streams) made by another HAMR panel linked to this system. */
+const panelCallers = new WeakSet<http.IncomingMessage>();
+const panelStreams = new Set<http.ServerResponse>();
+
+let teamTimer: NodeJS.Timeout | null = null;
+events.on('team-presence', () => {
+  // Batched: one heartbeat round from several people is one update.
+  if (teamTimer) return;
+  teamTimer = setTimeout(() => {
+    teamTimer = null;
+    const data = `event: team-presence\ndata: ${JSON.stringify({ presence: listPresence() })}\n\n`;
+    for (const res of panelStreams) res.write(data);
+    for (const res of streams.keys()) if (!panelStreams.has(res)) res.write('event: team\ndata: {}\n\n');
+  }, 400);
+});
+events.on('team-activity', (a: TeamActivity) => {
+  const data = `event: team-activity\ndata: ${JSON.stringify(a)}\n\n`;
+  for (const [res, p] of streams) if (panelStreams.has(res) || canGlobal(p, 'audit.view')) res.write(data);
+});
+events.on('remote-team-activity', (a: TeamActivity & { node: string }) => {
+  noteActivity(a, false);
+  const data = `event: team-activity\ndata: ${JSON.stringify(a)}\n\n`;
+  for (const [res, p] of streams) if (!panelStreams.has(res) && canGlobal(p, 'audit.view')) res.write(data);
+});
+
 // Nodes' live updates, re-broadcast with this panel's ids and permissions.
 events.on('remote-server', (snap: { id: string; settings: Record<string, unknown> }) => {
   for (const [res, p] of streams) if (can(p, 'view', snap.id)) res.write(`event: server\ndata: ${JSON.stringify(visibleSnapshot(snap, p))}\n\n`);
@@ -3054,6 +3086,87 @@ route('GET', '/api/activity', async (ctx) => {
   return readActivity({ accountId: q.get('account') || undefined, search: q.get('q') || undefined, limit: Math.min(1000, Number(q.get('limit')) || 300) });
 });
 
+// ---------- working together: who's here, what they did, which panels are linked (team.ts) ----------
+
+route('GET', '/api/team', async (ctx) => {
+  const p = need(ctx);
+  const self = panelSelf();
+  // A server someone has open is only named to people who may see that server.
+  const shown = (x: { serverId: string | null }) => ({ ...x, serverId: x.serverId && can(p, 'view', x.serverId) ? x.serverId : null });
+  // Another panel linked to this system: its node link key has neither right, but it shows these to its own people.
+  const linkedPanel = panelCallers.has(ctx.req);
+  return {
+    self,
+    presence: [...listPresence().map((x) => ({ ...x, node: null })), ...remotePresence()].map(shown),
+    activity: canGlobal(p, 'audit.view') || linkedPanel ? recentActivity().map(shown) : [],
+    // Other panels using this system as a node (only on systems that are one).
+    linkedPanels: canGlobal(p, 'panel.settings') || linkedPanel ? listLinkedPanels() : [],
+  };
+});
+
+/** Which other panels use a node, as the node sees it (for the Systems page). */
+route('GET', '/api/nodes/:id/team', async (ctx) => {
+  needGlobal(ctx, 'panel.settings');
+  const node = getNode(ctx.params[0]);
+  try {
+    const t = await nodeJson<{ linkedPanels?: unknown[] }>(node, 'GET', '/api/team', undefined, 8_000);
+    return { self: panelSelf(), linkedPanels: t?.linkedPanels ?? [] };
+  } catch (err) {
+    throw new HttpError(502, `${node.name}: ${(err as Error).message}`);
+  }
+});
+
+/** Each person's page says where they are every 20 s (and when they leave). Passed on to every linked node, so the
+ *  people on other panels see them too: on the node whose server they have open, with that server. */
+const lastPresence = new Map<string, number>();
+route('POST', '/api/team/presence', async (ctx) => {
+  const p = need(ctx);
+  const b = (await readBody(ctx.req)) ?? {};
+  const view = typeof b.view === 'string' ? b.view : null;
+  const gone = !!b.gone;
+  let serverId = typeof b.serverId === 'string' && b.serverId ? b.serverId : null;
+  if (serverId && !can(p, 'view', serverId)) serverId = null;
+  if (p.kind === 'apikey') {
+    // Only another panel, saying who's using it.
+    if (!p.via) return {};
+    if (serverId && isRemoteId(serverId)) serverId = null;
+    setPresence({ panelId: p.via.id, panel: p.via.name, user: p.name, serverId, view }, gone);
+    return {};
+  }
+  const self = panelSelf();
+  setPresence({ panelId: self.id, panel: self.name, user: p.name, serverId: serverId && !isRemoteId(serverId) ? serverId : null, view }, gone);
+  // At most one round to the nodes every 10 s per person, unless where they are changed.
+  const key = `${p.name}\u0000${serverId}\u0000${view}\u0000${gone}`;
+  const now = Date.now();
+  if (now - (lastPresence.get(key) ?? 0) < 10_000) return {};
+  for (const k of [...lastPresence.keys()]) if (k.startsWith(`${p.name}\u0000`)) lastPresence.delete(k);
+  lastPresence.set(key, now);
+  const r = serverId ? parseRemoteId(serverId) : null;
+  for (const n of listNodes()) {
+    if (n.kind === 'vault' || !n.online) continue;
+    const body = Buffer.from(JSON.stringify({ serverId: r?.nodeId === n.id ? r.serverId : null, view, gone }));
+    nodeRequest(getNode(n.id), 'POST', '/api/team/presence', { headers: { 'Content-Type': 'application/json', ...panelHeaders(p.name) }, body, timeoutMs: 8_000 })
+      .then((res) => res.resume())
+      .catch(() => {});
+  }
+  return {};
+});
+
+/** A link that opens a server's files in Windows Explorer on this PC, for local and node servers alike (webdav.ts).
+ *  Only from this system itself: Explorer reaches the panel at localhost. */
+route('POST', '/api/explorer-link', async (ctx) => {
+  const p = need(ctx);
+  const { serverId } = (await readBody(ctx.req)) ?? {};
+  const id = String(serverId ?? '');
+  if (!can(p, 'files.view', id)) throw new HttpError(403, "You don't have permission to see this server's files.");
+  if (ctx.remote || !ctx.token) throw new HttpError(400, 'Opening in Explorer works on the PC this panel runs on.');
+  const name = isRemoteId(id) ? String(remoteServers().find((s) => s.id === id)?.name ?? 'Server') : getInstance(id).record.name;
+  audit(p, `opened the files of "${name}" in Explorer`, true);
+  const link = makeDavLink(id, name, ctx.token);
+  await wakeWebClient(link.url);
+  return link;
+});
+
 // ---------- API keys ----------
 
 route('GET', '/api/apikeys', async (ctx) => {
@@ -3092,6 +3205,7 @@ route('DELETE', '/api/apikeys/:id', async (ctx) => {
   const p = needGlobal(ctx, 'users.manage');
   try {
     auth.deleteApiKey(ctx.params[0], p);
+    forgetKey(ctx.params[0]);
   } catch (err) {
     throw bad(err);
   }
@@ -3227,10 +3341,16 @@ route('GET', '/api/events', async (ctx) => {
   // Straight away: when this panel started and whether it just came back from a planned restart.
   ctx.res.write(`event: panel\ndata: ${JSON.stringify(panelStatus())}\n\n`);
   streams.set(ctx.res, p);
+  // A linked panel: it also gets who is working here, straight away and on every change (team.ts).
+  if (panelCallers.has(ctx.req)) {
+    panelStreams.add(ctx.res);
+    ctx.res.write(`event: team-presence\ndata: ${JSON.stringify({ presence: listPresence() })}\n\n`);
+  }
   const ping = setInterval(() => ctx.res.write(': ping\n\n'), 25_000);
   ctx.req.on('close', () => {
     clearInterval(ping);
     streams.delete(ctx.res);
+    panelStreams.delete(ctx.res);
   });
   return undefined;
 });
@@ -3506,6 +3626,8 @@ async function proxyToNode(req: http.IncomingMessage, res: http.ServerResponse, 
   if (need?.global && !canGlobal(p, need.global)) throw new HttpError(403, "You don't have permission to do that.");
   const headers: Record<string, string> = {};
   for (const h of ['content-type', 'x-filename', 'content-length']) if (req.headers[h]) headers[h] = String(req.headers[h]);
+  // Who is doing it, so the node can show it to everyone else working on it (team.ts).
+  if (p.kind === 'user' || p.via) Object.assign(headers, panelHeaders(p.name));
   const upstream = await nodeRequest(node, req.method ?? 'GET', `/api/servers/${encodeURIComponent(r.serverId)}${sub}${search}`, {
     headers,
     body: req.method === 'GET' || req.method === 'HEAD' ? null : req,
@@ -3514,7 +3636,7 @@ async function proxyToNode(req: http.IncomingMessage, res: http.ServerResponse, 
     throw new HttpError(502, `${node.name}: ${(err as Error).message}`);
   });
   const type = String(upstream.headers['content-type'] ?? '');
-  if (req.method !== 'GET') audit(p, `${req.method} ${sub || '/'} on "${nsId}" (node ${node.name})`);
+  if (req.method !== 'GET') audit(p, `${req.method} ${sub || '/'} on "${nsId}" (node ${node.name})`, true);
   // JSON answers: put this panel's ids back in (e.g. a server snapshot after saving settings).
   if (type.includes('application/json') && !upstream.headers['content-disposition']) {
     const chunks: Buffer[] = [];
@@ -3569,6 +3691,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse, remot
     return;
   }
 
+  // "Open in Explorer": WebDAV for Windows Explorer, on this system's own address only (webdav.ts).
+  if (!remote && isDavRequest(req, url.pathname)) {
+    await handleDav(req, res, url.pathname);
+    return;
+  }
+
   try {
     // MCP connector for AI apps (src/ai/mcp.ts): API keys and assistant tokens only, never browser cookies.
     if (url.pathname === '/mcp') {
@@ -3586,6 +3714,13 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse, remot
         // hamrai_ tokens (sfai_ before the rename): the HAMR Assistant's AI acting for a signed-in user (same permissions, expires).
         principal = auth.apiKeyPrincipal(key) ?? assistantTokenPrincipal(key);
         if (!principal) throw new HttpError(401, /^(th|gsp)_/.test(key) && !legacyAccepted() ? legacyExpired('API keys') : 'Invalid API key.');
+        // Another HAMR panel linked to this system: remember it, and act as the person using it (team.ts).
+        const caller = principal.kind === 'apikey' ? callerOf(req) : null;
+        if (caller) {
+          noteCaller(caller, principal.id, principal.name);
+          if (caller.user) principal = { ...principal, name: caller.user, via: { id: caller.panelId, name: caller.panel } };
+          panelCallers.add(req);
+        }
       } else {
         // Browser changes need our custom header: browsers won't send it cross-site, which blocks CSRF.
         if (req.method !== 'GET' && req.headers['x-panel'] !== '1') throw new HttpError(403, 'Missing X-Panel header.');
@@ -3747,6 +3882,7 @@ setTimeout(() => autoUpdateAddons().catch(() => {}), 10 * 60_000).unref();
 setInterval(() => autoUpdateAddons().catch(() => {}), 6 * 3600_000).unref();
 startNodes();
 initMcp({ port: config.port, version: PANEL_VERSION });
+initDav(config.port, COOKIE);
 ai.initAssistant({ port: config.port });
 aiHelper.initHelpers({ enabled: () => ai.getSettings().enabled, servers: () => listInstances().map((i) => ({ id: i.id, name: i.record.name, game: i.record.game })) });
 if (ai.getSettings().enabled) aiEngines.refreshAll().catch(() => {});

@@ -321,6 +321,7 @@ function showBuild(build) {
   const beta = el('span', 'build-badge beta', 'Beta');
   beta.title = 'HAMR is in beta: it is actively being worked on and updates are frequent.';
   $('appVersion').appendChild(beta);
+  $('brandVersion').appendChild(beta.cloneNode(true));
   document.body.classList.toggle('dev-build', dev);
   state.dev = dev;
   applyPanelName(state.panel);
@@ -344,6 +345,7 @@ async function boot() {
 /** What /api/me says about this system. Before login it leaves out the version, platform and folders, so it runs again after. */
 function applyMe(me) {
   $('appVersion').textContent = me.version ? `v${me.version}` : '';
+  $('brandVersion').textContent = me.version ? `v${me.version}` : '';
   state.panel = me.panel ?? null;
   showBuild(me.build);
   state.build = me.build;
@@ -426,6 +428,7 @@ async function enterApp(user) {
   for (const s of await api('GET', '/api/servers')) state.servers.set(s.id, s);
   renderSidebar();
   connectEvents();
+  loadTeam();
   loadAlerts();
   // The rename to HAMR and its release notes share one notice; later versions use normal notes. Then, after every
   // update, the list of link codes from before HAMR that are still in use (if any).
@@ -492,7 +495,10 @@ function connectEvents() {
   es.addEventListener('nodes', () => {
     if (!$('settingsView').hidden) loadNodes();
     refreshPanelName();
+    loadTeamSoon();
   });
+  es.addEventListener('team', () => loadTeamSoon());
+  es.addEventListener('team-activity', (e) => teamActivity(JSON.parse(e.data)));
   // AI assistant, accounts and player helper updates, for ai.js.
   for (const type of ['ai', 'ai-accounts', 'ai-helper']) {
     es.addEventListener(type, (e) => window.dispatchEvent(new CustomEvent('sf-ai', { detail: { type, data: JSON.parse(e.data) } })));
@@ -1079,8 +1085,10 @@ function serverLink(s, game, child = null, archived = false) {
     const rail = el('span', 'server-update-rail');
     rail.setAttribute('aria-hidden', 'true');
     const fill = el('span');
-    if (update.progress == null) rail.classList.add('indeterminate');
-    else fill.style.height = `${update.progress}%`;
+    const est = updateEstimate(s.id, update);
+    const pct = est ? est.percent : update.progress;
+    if (pct == null) rail.classList.add('indeterminate');
+    else fill.style.height = `${pct}%`;
     rail.appendChild(fill);
     a.appendChild(rail);
   }
@@ -1103,7 +1111,12 @@ function serverLink(s, game, child = null, archived = false) {
   const via = child ? ` · "${child.name}"` : linked ? ` · via ${linked.proxy.name}` : '';
   const backends = proxyChildren.get(s.id)?.length;
   const count = backends ? ` · ${backends} server${backends === 1 ? '' : 's'}` : '';
-  if (update) text.appendChild(el('div', 'server-update-label', update.progress == null ? 'Updating…' : `Updating… ${Math.round(update.progress)}%`));
+  if (update) {
+    const est = updateEstimate(s.id, update);
+    const label = el('div', 'server-update-label', est ? updateListLabel(est) : update.progress == null ? 'Updating…' : `Updating… ${Math.round(update.progress)}%`);
+    label.dataset.server = s.id;
+    text.appendChild(label);
+  }
   const sub = archived ? `${kind} · Archived ${new Date(s.archivedAt).toLocaleDateString()}` : `${kind}${count}${via}${update ? '' : ` · ${STATUS_LABEL[s.status]}${players}`}`;
   text.appendChild(el('div', 'sub', sub));
   a.title = linked ? `${s.name} · ${sub}
@@ -1179,7 +1192,7 @@ function renderHeader() {
   }
   renderConnStrip();
   const update = serverUpdate(d);
-  renderServerUpdate(update);
+  renderServerUpdate(update, d);
   const pill = $('svStatus');
   pill.className = `pill s-${update ? 'updating' : d.status}`;
   const upSince = uptimeSince(d);
@@ -1224,17 +1237,144 @@ function renderHeader() {
   renderCountdown();
 }
 
-function renderServerUpdate(update) {
+/** m:ss (or h:mm:ss) for the update bar's clock. */
+function clock(ms) {
+  const t = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = String(t % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+/** "about 3 min" for time left. */
+function roughly(ms) {
+  const m = Math.round(ms / 60000);
+  return ms < 50_000 ? 'under a minute' : m <= 1 ? 'about a minute' : m < 60 ? `about ${m} min` : `about ${duration(ms)}`;
+}
+
+// The server's clock vs this browser's (servers on other systems can be off by a bit), per server.
+const updateClockSkew = {};
+const updateBestPercent = {};
+
+/**
+ * Where a game update is: overall percent, time spent, and an estimate of time left from how long each step took the
+ * last time this server updated (a first guess when it never has). Null for older systems that only send step/progress.
+ */
+function updateEstimate(serverId, update) {
+  const run = update?.run;
+  if (!run) return null;
+  // Only a fresh status message resets the skew; between messages the clock keeps running.
+  const seen = updateClockSkew[serverId];
+  // (The page and the server list can hold status messages of different ages: only a newer one counts.)
+  if (run.now && !(seen?.at >= run.now)) updateClockSkew[serverId] = { at: run.now, skew: run.now - Date.now() };
+  const now = Date.now() + (updateClockSkew[serverId]?.skew ?? 0);
+  let doneMs = 0, leftMs = 0, activeDone = 0, activeTotal = 0, guessed = false, current = null;
+  for (const st of run.steps) {
+    if (st.state === 'done') { doneMs += st.took; continue; }
+    if (st.state === 'active') {
+      current = st;
+      const spent = Math.max(0, now - run.phaseStartedAt);
+      let total;
+      if (st.key === 'stopping' && run.countdownEndsAt) total = st.estimate;
+      // A step's own percent (often just the download) only when this server has no timing for it yet.
+      else if (!st.timed && run.jobProgress != null && run.jobProgress >= 5) total = spent / (run.jobProgress / 100);
+      else total = Math.max(st.estimate, spent * 1.08); // running long: keep moving, never reach the end early
+      activeDone = Math.min(spent, total * 0.98);
+      activeTotal = total;
+      leftMs += total - activeDone;
+      if (!st.timed && !(st.key === 'stopping' && run.countdownEndsAt) && run.jobProgress == null) guessed = true;
+      continue;
+    }
+    leftMs += st.estimate;
+    if (!st.timed) guessed = true;
+  }
+  const all = doneMs + activeTotal + (leftMs - (activeTotal - activeDone));
+  let percent = all > 0 ? Math.min(99, Math.max(1, Math.round(((doneMs + activeDone) / all) * 100))) : 1;
+  // Never step backwards within one update.
+  const best = updateBestPercent[serverId];
+  if (best?.run === run.startedAt) percent = Math.max(percent, best.percent);
+  updateBestPercent[serverId] = { run: run.startedAt, percent };
+  return { percent, elapsed: Math.max(0, now - run.startedAt), left: leftMs, guessed, current, run, now };
+}
+
+function renderServerUpdate(update, d = state.detail) {
+  renderUpdateResult(update ? null : d?.updateResult, d?.id);
   $('svUpdate').hidden = !update;
   if (!update) return;
   const track = $('svUpdateTrack');
-  const percent = update.progress == null ? null : Math.round(update.progress);
+  const est = updateEstimate(d?.id, update);
+  const percent = est ? est.percent : update.progress == null ? null : Math.round(update.progress);
   track.classList.toggle('indeterminate', percent === null);
   if (percent === null) track.removeAttribute('aria-valuenow');
   else track.setAttribute('aria-valuenow', String(percent));
   $('svUpdateFill').style.width = percent === null ? '' : `${percent}%`;
   $('svUpdatePercent').textContent = percent === null ? '' : `${percent}%`;
-  $('svUpdateStep').textContent = update.step;
+  $('svUpdateTitle').textContent = est ? `${est.run.auto ? 'Automatic update' : 'Updating'} to ${est.run.target}` : 'Updating game server';
+  // Steps: done ✓ (with how long it took), the current one highlighted, the rest waiting.
+  const list = $('svUpdateSteps');
+  list.hidden = !est;
+  let stepText = update.step;
+  if (est) {
+    list.replaceChildren(...est.run.steps.map((st, i) => {
+      const li = el('li', `sus-${st.state}`);
+      li.appendChild(el('span', 'sus-mark', st.state === 'done' ? '✓' : String(i + 1)));
+      li.appendChild(el('span', 'sus-name', st.name));
+      const when = st.state === 'done' ? clock(st.took) : st.state === 'active' ? clock(est.now - est.run.phaseStartedAt) : '';
+      if (when) li.appendChild(el('span', 'sus-time', when));
+      if (st.state === 'active') li.setAttribute('aria-current', 'step');
+      return li;
+    }));
+    if (est.run.phase === 'preparing') stepText = 'Preparing the update…';
+    else if (est.run.countdownEndsAt && est.now < est.run.countdownEndsAt) stepText = `Players are being warned. Stopping in ${clock(est.run.countdownEndsAt - est.now)}.`;
+    else if (est.run.jobProgress != null && !/\d+%/.test(stepText)) stepText = `${stepText} (${Math.round(est.run.jobProgress)}%)`;
+  }
+  $('svUpdateStep').textContent = stepText;
+  const times = $('svUpdateTimes');
+  times.hidden = !est;
+  if (est) {
+    const started = new Date(est.run.startedAt - (updateClockSkew[d?.id]?.skew ?? 0)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    times.textContent = `Started ${started} · ${clock(est.elapsed)} so far · ${roughly(est.left)} left${est.guessed ? ' (rough guess: first update on this server)' : ''}`;
+  }
+}
+
+/** After an update: a short "Updated / Failed / Cancelled" note on the server page, until hidden or 10 minutes pass. */
+const hiddenUpdateResults = new Set();
+function renderUpdateResult(r, serverId) {
+  const box = $('svUpdateResult');
+  const key = r ? `${serverId}:${r.finishedAt}` : '';
+  box.hidden = !r || hiddenUpdateResults.has(key);
+  if (box.hidden) return;
+  box.dataset.key = key;
+  box.className = `server-update-result sur-${r.outcome}`;
+  $('svUpdateResultIcon').textContent = r.outcome === 'done' ? '✓' : r.outcome === 'failed' ? '!' : '–';
+  const secs = Math.round((r.finishedAt - r.startedAt) / 1000);
+  const took = secs < 60 ? `${secs} s` : secs < 3600 ? `${Math.floor(secs / 60)} min ${secs % 60} s` : duration(secs * 1000);
+  $('svUpdateResultTitle').textContent = r.outcome === 'done' ? `Updated to ${r.target} in ${took}` : r.outcome === 'failed' ? `Update to ${r.target} failed after ${took}` : `Update to ${r.target} cancelled`;
+  $('svUpdateResultMsg').textContent = r.message;
+}
+$('svUpdateResultClose').addEventListener('click', () => {
+  hiddenUpdateResults.add($('svUpdateResult').dataset.key);
+  $('svUpdateResult').hidden = true;
+});
+
+// The update bar's clock and estimate move every second without waiting for the next status message.
+setInterval(() => {
+  if (document.hidden) return;
+  if (!$('svUpdate').hidden && state.detail) renderServerUpdate(serverUpdate(state.detail), state.detail);
+  for (const label of document.querySelectorAll('#serverList .server-update-label[data-server]')) {
+    const s = state.servers.get(label.dataset.server);
+    const u = s && serverUpdate(s);
+    if (!u) continue;
+    const est = updateEstimate(s.id, u);
+    if (est) {
+      label.textContent = updateListLabel(est);
+      const fill = label.closest('a')?.querySelector('.server-update-rail > span');
+      if (fill) fill.style.height = `${est.percent}%`;
+    }
+  }
+}, 1000);
+
+/** The server list's short line: "Updating 42% · Backup · ~3 min left". */
+function updateListLabel(est) {
+  const step = est.current?.name ?? 'Preparing';
+  return `Updating ${est.percent}% · ${step} · ${roughly(est.left).replace(/^about /, '~')} left`;
 }
 
 for (const action of ['start', 'stop', 'restart']) {
@@ -1457,7 +1597,10 @@ function setTab(tab) {
 function renderJob() {
   const job = state.detail?.job;
   // Show a running job, or a failed one so the error stays visible; hide finished ones after a moment.
-  const show = job && !(job.status === 'running' && serverUpdate(state.detail))
+  // Jobs that are part of a game update (its backup and install) show in the update bar and its result note instead.
+  const r = state.detail?.updateResult;
+  const partOfUpdate = !!serverUpdate(state.detail) || (r && job && job.startedAt >= r.startedAt && (job.finishedAt ?? Infinity) <= r.finishedAt);
+  const show = job && !partOfUpdate
     && (job.status !== 'done' || Date.now() - (job.finishedAt ?? 0) < 15_000);
   $('jobCard').hidden = !show;
   if (!show) return;
@@ -3678,7 +3821,11 @@ async function openServerFiles(rel = sf.path) {
 
 function renderServerFiles() {
   $('sfUp').disabled = sf.parent === null;
-  $('sfExplorer').hidden = !window.desktop?.openFolder;
+  // Local servers open their real folder (desktop app); servers on other systems open through the panel (WebDAV),
+  // which needs this panel on this PC (not remote access).
+  const onThisPc = /^(127\.0\.0\.1|localhost|\[::1\])$/i.test(location.hostname);
+  $('sfExplorer').hidden = !(window.desktop?.openFolder && !state.detail?.node) && !onThisPc;
+  $('sfExplorer').title = state.detail?.node ? `Open these files in Windows Explorer (they stay on ${state.detail.node.name}; changes are saved there)` : 'Open this folder in Windows Explorer';
   const crumbs = $('sfCrumbs');
   crumbs.innerHTML = '';
   const parts = sf.path ? sf.path.split('/') : [];
@@ -3804,9 +3951,27 @@ $('sfUp').addEventListener('click', () => sf.parent !== null && openServerFiles(
 $('sfRefresh').addEventListener('click', () => openServerFiles());
 $('sfNewFolder').addEventListener('click', () => sfNewEntry(false));
 $('sfNewFile').addEventListener('click', () => sfNewEntry(true));
-$('sfExplorer').addEventListener('click', () => {
-  const base = state.detail.installDir.replace(/[\\/]+$/, '');
-  window.desktop?.openFolder?.(sf.path ? joinPath(base, base.startsWith('/') ? sf.path : sf.path.replaceAll('/', '\\')) : base);
+$('sfExplorer').addEventListener('click', async () => {
+  if (window.desktop?.openFolder && !state.detail.node) {
+    const base = state.detail.installDir.replace(/[\\/]+$/, '');
+    window.desktop.openFolder(sf.path ? joinPath(base, base.startsWith('/') ? sf.path : sf.path.replaceAll('/', '\\')) : base);
+    return;
+  }
+  // Through the panel: Explorer sees the server's files as a network folder (src/webdav.ts).
+  let link;
+  try {
+    link = await api('POST', '/api/explorer-link', { serverId: state.selected });
+  } catch (err) {
+    return toast(err.message, true);
+  }
+  const target = sf.path ? `${link.unc}\\${sf.path.replaceAll('/', '\\')}` : link.unc;
+  try {
+    await navigator.clipboard.writeText(target);
+  } catch {}
+  if (window.desktop?.openFolder) {
+    toast('Opening in Explorer… (the first time can take a few seconds)');
+    window.desktop.openFolder(target);
+  } else toast(`Copied. Paste it into Explorer's address bar: ${target}`);
 });
 $('sfUpload').addEventListener('change', () => {
   sfUploadFiles([...$('sfUpload').files]);
@@ -4339,7 +4504,17 @@ async function loadNodes() {
     });
     row.append(rename, remove);
     list.appendChild(row);
+    // Which other panels use this node too, as the node sees it.
+    if (n.online && n.kind !== 'vault') {
+      const also = el('div', 'muted small-text node-also');
+      info.appendChild(also);
+      api('GET', `/api/nodes/${n.id}/team`).then((t) => {
+        const others = (t.linkedPanels ?? []).filter((x) => x.panelId !== t.self.id);
+        also.textContent = others.length ? `Also managed from: ${others.map(linkedPanelText).join(' · ')}` : 'Only managed from this panel';
+      }).catch(() => also.remove());
+    }
   }
+  loadLinkedPanels();
 }
 $('btnAddNode').addEventListener('click', async () => {
   const code = $('nodeCode').value.trim();
@@ -5993,7 +6168,13 @@ async function loadBackups() {
           toast(err.message, true);
         }
       });
-      actions.append(restore, document.createTextNode(' '), del);
+      // Straight to the PC you're on (from a node too: it streams through this panel).
+      const dl = el('a', 'small button-like', 'Download');
+      dl.href = `/api/servers/${encodeURIComponent(state.selected)}/backups/${encodeURIComponent(b.id)}/download`;
+      dl.download = b.file ?? '';
+      dl.title = 'Save this backup (a zip) on the computer you are using';
+      dl.hidden = !hasPerm('backups.create');
+      actions.append(dl, document.createTextNode(' '), restore, document.createTextNode(' '), del);
     }
     tr.appendChild(actions);
     body.appendChild(tr);
@@ -7798,7 +7979,10 @@ function renderFleet() {
   $('fleetEmpty').hidden = total > 0;
   $('emptyState').classList.toggle('single', !multi);
   const grid = $('fleetSystems');
-  grid.style.setProperty('--cols', String(Math.min(4, Math.max(1, systems.length))));
+  // As many columns as fit at about 230 px each (up to 4); the rest wrap onto more rows, which hang off the same branch.
+  const cols = Math.max(1, Math.min(4, systems.length, Math.floor(((grid.clientWidth || $('main').clientWidth) + 14) / 244)));
+  grid.style.setProperty('--cols', String(cols));
+  grid.dataset.cols = String(cols);
   grid.replaceChildren();
   for (const sys of systems) {
     const card = el('section', 'fleet-sys');
@@ -7852,6 +8036,7 @@ function renderFleet() {
       $('moveTarget').value = sys.id;
     });
     if (!sys.servers.length) card.appendChild(el('p', 'muted small-text', 'No servers here yet.'));
+    if (grid.children.length >= cols) card.classList.add('wrapped'); // second row and later: no branch line up into the row above
     grid.appendChild(card);
   }
 }
@@ -8293,7 +8478,7 @@ refreshIcon();
 /** The ◐ (look and colour) and account menus in the top bar: one open at a time, closed by a click elsewhere. */
 function togglePop(pop, btn) {
   const open = $(pop).hidden;
-  for (const [p, b] of [['themePop', 'btnTheme'], ['userPop', 'btnUser']]) {
+  for (const [p, b] of [['themePop', 'btnTheme'], ['userPop', 'btnUser'], ['teamPop', 'btnTeam']]) {
     $(p).hidden = !(open && p === pop);
     $(b).setAttribute('aria-expanded', String(open && p === pop));
   }
@@ -8311,8 +8496,13 @@ $('btnUser').addEventListener('click', (e) => {
   e.stopPropagation();
   togglePop('userPop', 'btnUser');
 });
+$('btnTeam').addEventListener('click', (e) => {
+  e.stopPropagation();
+  togglePop('teamPop', 'btnTeam');
+  if (!$('teamPop').hidden) loadTeam();
+});
 document.addEventListener('click', (e) => {
-  for (const [p, b] of [['themePop', 'btnTheme'], ['userPop', 'btnUser']]) {
+  for (const [p, b] of [['themePop', 'btnTheme'], ['userPop', 'btnUser'], ['teamPop', 'btnTeam']]) {
     if (!$(p).hidden && !e.target.closest(`#${p}, #${b}`)) {
       $(p).hidden = true;
       $(b).setAttribute('aria-expanded', 'false');
@@ -8391,3 +8581,168 @@ $('ovCmdForm').addEventListener('submit', async (e) => {
     toast(err.message, true);
   }
 });
+
+// The Fleet page redraws its columns when the page gets wider or narrower (window size, side panel hidden/shown).
+new ResizeObserver(() => {
+  const grid = $('fleetSystems');
+  if ($('emptyState').hidden || !grid.dataset.cols) return;
+  const fit = Math.max(1, Math.min(4, grid.children.length, Math.floor((grid.clientWidth + 14) / 244)));
+  if (String(fit) !== grid.dataset.cols) renderFleet();
+}).observe($('main'));
+
+// ---------- working together: who's here and what they did (src/team.ts) ----------
+// Everyone using the same systems, on this panel or on another HAMR panel linked to them, sees each other: who is
+// online, which server and tab they have open, and what they changed. The page says where it is every 20 s.
+
+const team = { self: null, presence: [], activity: [], last: '', lastSent: 0, timer: null };
+const TAB_NAMES = { overview: 'Overview', console: 'Console', settings: 'Settings', files: 'Files', backups: 'Backups', addons: 'Add-ons', plugins: 'Plugins', mods: 'Mods', players: 'Players', chat: 'Chat', properties: 'Properties', schedule: 'Schedule', worlds: 'Worlds' };
+
+/** Where this person is right now: the server they have open and the tab, or the page. */
+function teamWhere() {
+  if (!$('settingsView').hidden) return { serverId: null, view: 'Settings' };
+  if (state.selected && !$('serverView').hidden) return { serverId: state.selected, view: TAB_NAMES[state.tab] ?? state.tab };
+  return { serverId: null, view: 'Fleet' };
+}
+
+function sendPresence(gone = false) {
+  if (!state.user) return;
+  const w = teamWhere();
+  const key = JSON.stringify(w);
+  if (!gone && key === team.last && Date.now() - team.lastSent < 20_000) return;
+  team.last = key;
+  team.lastSent = Date.now();
+  if (gone) {
+    // The page is closing: a beacon still gets through.
+    const blob = new Blob([JSON.stringify({ ...w, gone: true })], { type: 'application/json' });
+    fetch('/api/team/presence', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Panel': '1' }, body: blob, keepalive: true }).catch(() => {});
+    return;
+  }
+  api('POST', '/api/team/presence', w).catch(() => {});
+}
+// Cheap: only talks to the service when where you are changes, or every 20 s.
+setInterval(() => sendPresence(), 1500);
+window.addEventListener('pagehide', () => sendPresence(true));
+
+function loadTeamSoon() {
+  clearTimeout(team.timer);
+  team.timer = setTimeout(loadTeam, 300);
+}
+
+async function loadTeam() {
+  if (!state.user) return;
+  let t;
+  try {
+    t = await api('GET', '/api/team');
+  } catch {
+    return;
+  }
+  team.self = t.self;
+  team.activity = t.activity ?? [];
+  // One line per person and panel: a node's entry (which knows their server) beats this panel's plain "online".
+  const people = new Map();
+  for (const p of t.presence ?? []) {
+    const k = `${p.panelId}\u0000${p.user}`;
+    const had = people.get(k);
+    if (!had || (!had.serverId && p.serverId) || (had.serverId === p.serverId && p.at > had.at)) people.set(k, p);
+  }
+  team.presence = [...people.values()].sort((a, b) => isMe(a) - isMe(b) || a.user.localeCompare(b.user));
+  renderTeam();
+}
+
+const isMe = (p) => !!team.self && p.panelId === team.self.id && p.user === state.user?.username;
+const serverName = (id) => (id ? state.servers.get(id)?.name ?? null : null);
+
+function renderTeam() {
+  const others = team.presence.filter((p) => !isMe(p));
+  $('teamCount').hidden = !others.length;
+  $('teamCount').textContent = String(others.length);
+  $('btnTeam').classList.toggle('has-others', !!others.length);
+
+  const list = $('teamPeople');
+  list.innerHTML = '';
+  if (!team.presence.length) list.appendChild(el('p', 'muted small-text', 'Nobody else right now.'));
+  for (const p of team.presence) {
+    const row = el('div', `team-row${isMe(p) ? ' me' : ''}`);
+    row.appendChild(el('span', 'team-dot'));
+    const info = el('div', 'team-info');
+    const who = el('b', null, p.user);
+    info.appendChild(who);
+    info.appendChild(el('span', 'muted small-text', ` on ${p.panel}${isMe(p) ? ' (you)' : ''}`));
+    const name = serverName(p.serverId);
+    const where = name ? `${name} · ${p.view ?? ''}` : p.view ?? 'Online';
+    const line = el('div', 'small-text team-where', where);
+    if (name) {
+      line.classList.add('link');
+      line.title = 'Open this server';
+      line.addEventListener('click', () => {
+        $('teamPop').hidden = true;
+        selectServer(p.serverId);
+      });
+    }
+    info.appendChild(line);
+    row.appendChild(info);
+    list.appendChild(row);
+  }
+
+  const recent = $('teamRecent');
+  recent.innerHTML = '';
+  $('teamRecentHead').hidden = recent.hidden = !team.activity.length;
+  for (const a of team.activity.slice(0, 15)) {
+    const row = el('div', 'team-act');
+    row.appendChild(el('span', 'muted small-text team-time', fmtAgoShort(a.at)));
+    const text = el('div', 'small-text');
+    text.appendChild(el('b', null, a.who));
+    text.appendChild(el('span', 'muted', ` on ${a.panel}${a.node ? ` → ${a.node}` : ''}: `));
+    text.appendChild(document.createTextNode(a.what));
+    row.appendChild(text);
+    recent.appendChild(row);
+  }
+  renderHere();
+}
+
+/** On the open server: who else has it open, and which tab. */
+function renderHere() {
+  const here = team.presence.filter((p) => !isMe(p) && p.serverId && p.serverId === state.selected);
+  $('svHere').hidden = !here.length;
+  $('svHere').textContent = here.length ? `👥 ${here.map((p) => `${p.user} (${p.view ?? 'here'})`).join(', ')}` : '';
+  $('svHere').title = here.map((p) => `${p.user} on ${p.panel} has this server open (${p.view ?? ''})`).join('\n');
+}
+setInterval(renderHere, 2000);
+
+/** Live: someone did something. Others' changes pop up briefly. */
+function teamActivity(a) {
+  team.activity.unshift(a);
+  team.activity.length = Math.min(team.activity.length, 80);
+  if (!$('teamPop').hidden) renderTeam();
+  const mine = team.self && a.panelId === team.self.id && a.who === state.user?.username;
+  if (!mine && a.panelId) toast(`${a.who} on ${a.panel}: ${a.what}`);
+}
+
+function linkedPanelText(x) {
+  const users = Object.entries(x.users ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([u, at]) => `${u} ${fmtAgoShort(at)}`);
+  return `${x.panel}${users.length ? ` (${users.join(', ')})` : ` (seen ${fmtAgoShort(x.lastSeen)})`}`;
+}
+
+/** On a system used as a node: the panels linked to it. */
+async function loadLinkedPanels() {
+  let t;
+  try {
+    t = await api('GET', '/api/team');
+  } catch {
+    return;
+  }
+  const box = $('linkedPanelsBox');
+  const list = $('linkedPanels');
+  list.innerHTML = '';
+  box.hidden = !t.linkedPanels?.length;
+  for (const x of t.linkedPanels ?? []) {
+    const row = el('div', 'node-row');
+    row.appendChild(el('span', `node-dot${Date.now() - x.lastSeen < 120_000 ? '' : ' off'}`));
+    const info = el('div', 'node-info');
+    info.appendChild(el('b', null, x.panel));
+    const users = Object.entries(x.users ?? {}).sort((a, b) => b[1] - a[1]).map(([u, at]) => `${u} (${fmtAgoShort(at)})`);
+    info.appendChild(el('div', 'muted small-text', `Link key "${x.keyName.replace(/^API key "|"$/g, '')}" · last seen ${fmtAgoShort(x.lastSeen)}${users.length ? ` · used by ${users.join(', ')}` : ''}`));
+    row.appendChild(info);
+    list.appendChild(row);
+  }
+}
