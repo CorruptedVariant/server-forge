@@ -4934,7 +4934,15 @@ $('btnAppUpdate').addEventListener('click', async () => {
 
 window.desktop?.onUpdateProgress?.((p) => {
   const mb = (n) => (n / 1048576).toFixed(1);
-  $('updateStatus').textContent = p.total ? `Downloading ${p.version}: ${mb(p.received)} of ${mb(p.total)} MB…` : `Downloading ${p.version}: ${mb(p.received)} MB…`;
+  const spd = p.speed > 0 ? (p.speed >= 1048576 ? ` · ${(p.speed / 1048576).toFixed(1)} MB/s` : ` · ${Math.max(1, Math.round(p.speed / 1024))} KB/s`) : '';
+  const slow = p.slow ? ' (GitHub is very slow right now — you can cancel or use Update from file…)' : '';
+  $('updateStatus').textContent = p.total ? `Downloading ${p.version}: ${mb(p.received)} of ${mb(p.total)} MB${spd}${slow}` : `Downloading ${p.version}: ${mb(p.received)} MB${spd}${slow}`;
+});
+
+$('btnCancelUpdate')?.addEventListener('click', () => {
+  window.desktop?.cancelUpdate?.().catch(() => {});
+  $('btnCancelUpdate').disabled = true;
+  $('updateStatus').textContent = 'Cancelling download…';
 });
 
 $('btnInstallUpdate').addEventListener('click', async () => {
@@ -4942,13 +4950,16 @@ $('btnInstallUpdate').addEventListener('click', async () => {
   if (!u?.available) return;
   if (!await confirmBox(`Install HAMR ${u.latest}?\n\nIt downloads from GitHub, then HAMR closes and opens again by itself. Game servers keep running.`)) return;
   $('btnInstallUpdate').disabled = true;
+  if ($('btnCancelUpdate')) { $('btnCancelUpdate').hidden = false; $('btnCancelUpdate').disabled = false; }
   $('updateStatus').textContent = 'Starting the download…';
   try {
     // Tell connected clients (Watcher, other browsers) this is a planned restart, not an outage.
     await api('POST', '/api/panel/restarting', { reason: 'update' }).catch(() => {});
     await window.desktop.installUpdate();
+    if ($('btnCancelUpdate')) $('btnCancelUpdate').hidden = true;
     $('updateStatus').textContent = 'Installing… HAMR will close and reopen.';
   } catch (err) {
+    if ($('btnCancelUpdate')) $('btnCancelUpdate').hidden = true;
     $('updateStatus').textContent = '';
     toast(err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''), true);
     $('btnInstallUpdate').disabled = false;
@@ -5191,7 +5202,7 @@ $('btnUpdateFile').addEventListener('click', async () => {
   }
   if (!info) return;
   if (info.error) return toast(info.error, true);
-  const isTavern = /server forge|tavern host|game server panel/i.test(`${info.product} ${info.description}`);
+  const isTavern = /hamr|server forge|tavern host|game server panel/i.test(`${info.product} ${info.description}`);
   const lines = [
     isTavern
       ? `Install ${info.product} ${info.version || '(unknown version)'} over this HAMR ${info.current}?`

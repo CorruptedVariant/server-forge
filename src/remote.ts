@@ -161,7 +161,8 @@ export async function addFirewallRule(port: number): Promise<void> {
     }
     return;
   }
-  const rule = `name="Tavern Host (remote access)" dir=in action=allow protocol=TCP localport=${port}`;
-  const script = `Start-Process -FilePath netsh.exe -ArgumentList 'advfirewall firewall add rule ${rule}' -Verb RunAs -Wait -WindowStyle Hidden`;
+  const rule = `name="HAMR (remote access)" dir=in action=allow protocol=TCP localport=${port}`;
+  const cmd = `netsh.exe advfirewall firewall delete rule name="Tavern Host (remote access)" | Out-Null; netsh.exe advfirewall firewall delete rule name="HAMR (remote access)" | Out-Null; netsh.exe advfirewall firewall add rule ${rule}`;
+  const script = `Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-Command','${cmd.replace(/'/g, "''")}' -Verb RunAs -Wait -WindowStyle Hidden`;
   await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 120_000 });
 }

@@ -753,17 +753,27 @@ $('updateNotes').addEventListener('click', (e) => {
 const installButtons = () => [$('btnInstallAppUpdate'), $('btnSettingsInstall')];
 api.on('update-progress', (p) => {
   const mb = (n) => (n / 1048576).toFixed(1);
-  for (const b of installButtons()) b.textContent = p.total ? `Downloading ${mb(p.received)} / ${mb(p.total)} MB…` : `Downloading ${mb(p.received)} MB…`;
+  const spd = p.speed > 0 ? (p.speed >= 1048576 ? ` · ${(p.speed / 1048576).toFixed(1)} MB/s` : ` · ${Math.max(1, Math.round(p.speed / 1024))} KB/s`) : '';
+  const txt = p.total ? `Downloading ${mb(p.received)} / ${mb(p.total)} MB${spd}…` : `Downloading ${mb(p.received)} MB${spd}…`;
+  for (const b of installButtons()) b.textContent = txt;
+});
+
+$('btnCancelAppUpdate')?.addEventListener('click', () => {
+  api.cancelAppUpdate?.().catch(() => {});
+  $('btnCancelAppUpdate').disabled = true;
 });
 
 async function installAppUpdate() {
   if (!appUpdate?.available) return;
   if (!await confirmBox(`Update to ${appUpdate.latest}?\n\nIt downloads from GitHub, then the app closes, an "Updating" window shows the progress, and the new version opens by itself. Your mods and settings are kept.`)) return;
   for (const b of installButtons()) b.disabled = true;
+  if ($('btnCancelAppUpdate')) { $('btnCancelAppUpdate').hidden = false; $('btnCancelAppUpdate').disabled = false; }
   try {
     await api.installAppUpdate();
+    if ($('btnCancelAppUpdate')) $('btnCancelAppUpdate').hidden = true;
     for (const b of installButtons()) b.textContent = 'Installing…';
   } catch (err) {
+    if ($('btnCancelAppUpdate')) $('btnCancelAppUpdate').hidden = true;
     for (const b of installButtons()) b.disabled = false;
     $('btnInstallAppUpdate').textContent = 'Update now';
     $('btnSettingsInstall').textContent = `Install ${appUpdate.latest}`;
@@ -1209,13 +1219,13 @@ async function recolouredIcon(hue) {
 }
 
 let iconTimer;
-function applyHue(hue, save = true) {
-  document.documentElement.style.setProperty('--hue', String(hue));
+function syncThemeUi() {
+  const cur = window.sfTheme?.resolve();
+  if (!cur) return;
+  const hue = window.sfTheme.hueOf(cur.accent);
   $('themeHue').value = String(hue);
-  if (save) {
-    try {
-      localStorage.setItem('tcmm-hue', String(hue));
-    } catch {}
+  for (const b of document.querySelectorAll('#themePresets button')) {
+    b.classList.toggle('active', b.dataset.preset === cur.id);
   }
   clearTimeout(iconTimer);
   iconTimer = setTimeout(async () => {
@@ -1225,16 +1235,34 @@ function applyHue(hue, save = true) {
   }, 250);
 }
 
+if (window.sfTheme && $('themePresets')) {
+  for (const [id, p] of Object.entries(window.sfTheme.presets)) {
+    const b = el('button', 'small preset-btn', p.name);
+    b.type = 'button';
+    b.dataset.preset = id;
+    const dot = el('span', 'preset-dot');
+    dot.style.background = `linear-gradient(135deg, ${p.g[0]}, ${p.g[2]})`;
+    b.prepend(dot);
+    b.addEventListener('click', () => { window.sfTheme.set({ preset: id, accent: p.accent }); syncThemeUi(); });
+    $('themePresets').appendChild(b);
+  }
+}
 for (const hue of PRESET_HUES) {
   const b = el('button');
   b.type = 'button';
-  b.title = hue === DEFAULT_HUE ? 'Forge blue' : hue === 32 ? 'Amber' : `Hue ${hue}`;
+  b.title = `Hue ${hue}`;
   b.style.background = `hsl(${hue} 84% 55%)`;
-  b.addEventListener('click', () => applyHue(hue));
+  b.addEventListener('click', () => {
+    window.sfTheme?.set({ preset: 'custom', accent: window.sfTheme.fromHue(hue) });
+    syncThemeUi();
+  });
   $('themeSwatches').appendChild(b);
 }
-$('themeHue').addEventListener('input', () => applyHue(Number($('themeHue').value)));
-$('themeReset').addEventListener('click', () => applyHue(DEFAULT_HUE));
+$('themeHue').addEventListener('input', () => {
+  const hue = Number($('themeHue').value);
+  window.sfTheme?.set({ preset: 'custom', accent: window.sfTheme.fromHue(hue) });
+  syncThemeUi();
+});
 $('btnTheme').addEventListener('click', (e) => {
   e.stopPropagation();
   $('themePop').hidden = !$('themePop').hidden;
@@ -1246,7 +1274,7 @@ document.addEventListener('click', (e) => {
     $('btnTheme').setAttribute('aria-expanded', 'false');
   }
 });
-applyHue(loadHue(), false);
+syncThemeUi();
 
 renderTabs();
 refresh();

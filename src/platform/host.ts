@@ -22,8 +22,7 @@ export const exampleFolder = (...sub: string[]) => (isLinux ? path.join(os.homed
 
 /** Where a per-user file lives when it isn't in the data folder (~/.local/state on Linux). */
 export function stateFolder() {
-  // HAMR's own folder once 0.16.0 has moved it there, otherwise Server Forge's (names.ts).
-  return existingOr(process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'), STATE_FOLDER_NAMES, 'server-forge');
+  return existingOr(process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'), STATE_FOLDER_NAMES, 'hamr');
 }
 
 // ---------- which Linux ----------
@@ -93,6 +92,11 @@ export function wineHelp(game: string): string {
  * bin here, so there it's deleted permanently (moving would copy the whole thing across drives).
  */
 export function moveToTrash(target: string) {
+  // In a headless container (TrueNAS/Docker), there is no desktop Recycle Bin to empty Trash, so delete directly.
+  if (isContainer) {
+    rmSync(target, { recursive: true, force: true });
+    return;
+  }
   const trash = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'Trash');
   const name = path.basename(target);
   let unique = name;

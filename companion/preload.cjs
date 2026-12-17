@@ -53,6 +53,7 @@ if (location.protocol === 'file:') contextBridge.exposeInMainWorld('modsync', {
   appUpdate: (force) => call('app-update', !!force),
   /** Downloads the latest release and installs it (the app closes; the new version opens by itself). */
   installAppUpdate: () => call('install-app-update'),
+  cancelAppUpdate: () => call('cancel-app-update'),
   installHexium: (input) => call('install-hexium', String(input)),
   /** Newer versions of the player's own mods: { "Author-Mod": "1.2.3" }. */
   checkUpdates: () => call('check-updates'),

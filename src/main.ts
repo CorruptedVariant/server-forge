@@ -3714,8 +3714,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse, remot
         // hamrai_ tokens (sfai_ before the rename): the HAMR Assistant's AI acting for a signed-in user (same permissions, expires).
         principal = auth.apiKeyPrincipal(key) ?? assistantTokenPrincipal(key);
         if (!principal) throw new HttpError(401, /^(th|gsp)_/.test(key) && !legacyAccepted() ? legacyExpired('API keys') : 'Invalid API key.');
-        // Another HAMR panel linked to this system: remember it, and act as the person using it (team.ts).
-        const caller = principal.kind === 'apikey' ? callerOf(req) : null;
+        // Another HAMR panel linked to this system: only node-link keys (or panel.settings keys) may act as a linked panel.
+        const isNodeLinkKey = principal.kind === 'apikey' && (/^Node link/.test(principal.name) || canGlobal(principal, 'panel.settings'));
+        const caller = isNodeLinkKey ? callerOf(req) : null;
         if (caller) {
           noteCaller(caller, principal.id, principal.name);
           if (caller.user) principal = { ...principal, name: caller.user, via: { id: caller.panelId, name: caller.panel } };

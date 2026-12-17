@@ -74,7 +74,7 @@ function findFile(dir: string, name: string, depth: number): string | null {
 
 function onPath(name: string): string | null {
   try {
-    const out = execFileSync(process.platform === 'win32' ? 'where' : 'which', [name], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    const out = execFileSync(process.platform === 'win32' ? 'where' : 'which', [name], { encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
     return out.split(/\r?\n/).map((l) => l.trim()).find((l) => l && existsSync(l)) ?? null;
   } catch {
     return null;

@@ -23,23 +23,33 @@ export interface ChatMessage {
   byKey?: string;
   /** Sent by a muted player: held back in the game (only the panel sees it). */
   muted?: boolean;
+  /** For game messages: which relay wrote the line ('th' = HAMR's relay pack / older Admin Core, 'ac' = Admin Core). */
+  src?: 'th' | 'ac';
 }
 
-const TAG = '[THCHAT]';
+// Chat lines come tagged by whoever wrote them: [THCHAT] from HAMR's own relay pack (and Admin Core before its rename),
+// [ACCHAT] from Admin Core's relay (it re-sends chat itself, so native chat events miss it). Same JSON after either.
+// "[THCHAT-READY]" (the relay's start-up line) doesn't match: the tag must close right after CHAT.
+const TAG_RE = /\[(TH|AC)[ _-]?CHAT\]/i;
+/** Two sources writing the same message (HAMR's relay and Admin Core's) within this long count as one. */
+const SAME_MSG_MS = 3000;
 const KEEP = 300;
 const MAX_FILE = 5 * 1024 * 1024;
 const cache = new Map<string, ChatMessage[]>();
+/** Game messages that already absorbed the other relay's copy of themselves. */
+const paired = new WeakSet<ChatMessage>();
 
 const fileOf = (id: string) => dataPath('servers', id, 'chat.jsonl');
 
-/** A [THCHAT] console line as a chat message, or null. */
+/** A [THCHAT] / [ACCHAT] console line as a chat message, or null. */
 export function parseChatLine(line: string): ChatMessage | null {
-  const at = line.indexOf(TAG);
-  if (at < 0) return null;
+  const m = TAG_RE.exec(line);
+  if (!m) return null;
   try {
-    const d = JSON.parse(line.slice(at + TAG.length).trim());
+    const d = JSON.parse(line.slice(m.index + m[0].length).trim());
     if (typeof d?.n !== 'string' || typeof d?.m !== 'string') return null;
-    return { t: Number(d.t) || Date.now(), from: 'game', name: d.n.slice(0, 64), text: d.m.slice(0, 2000), ...(d.x ? { muted: true } : {}) };
+    const src = m[1].toLowerCase() as 'th' | 'ac';
+    return { t: Number(d.t) || Date.now(), from: 'game', name: d.n.slice(0, 64), text: d.m.slice(0, 2000), src, ...(d.x ? { muted: true } : {}) };
   } catch {
     return null;
   }
@@ -75,6 +85,15 @@ export function recordChat(id: string, msg: ChatMessage) {
   if (msg.from === 'game') {
     const lastGame = [...list].reverse().find((m) => m.from === 'game');
     if (lastGame && msg.t <= lastGame.t) return;
+    // HAMR's relay pack and Admin Core can both report one message; keep the first, drop the other relay's copy.
+    // Each message pairs with at most one copy, so a player really repeating themselves still shows twice.
+    if (msg.src) {
+      const twin = list.find((m) => m.from === 'game' && m.src && m.src !== msg.src && !paired.has(m) && m.name === msg.name && m.text === msg.text && Math.abs(msg.t - m.t) <= SAME_MSG_MS);
+      if (twin) {
+        paired.add(twin);
+        return;
+      }
+    }
   }
   list.push(msg);
   if (list.length > KEEP) list.splice(0, list.length - KEEP);

@@ -5,7 +5,7 @@ import { app, BrowserWindow, Menu, dialog, ipcMain, shell, nativeImage, screen }
 import { createDownloadMonitor } from './download-monitor.js';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
-import { readFileSync, existsSync, openSync, statSync, mkdirSync, rmSync, createWriteStream, writeFileSync, mkdtempSync, appendFileSync } from 'node:fs';
+import { readFileSync, existsSync, openSync, statSync, mkdirSync, rmSync, renameSync, createWriteStream, writeFileSync, mkdtempSync, appendFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -13,7 +13,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
 const LINUX = process.platform === 'linux';
 const linuxApp = LINUX && app.isPackaged ? await import(pathToFileURL(path.join(root, 'dist', 'platform', 'linux-app.js')).href) : null;
-const LINUX_INFO = { slug: 'server-forge', name: 'HAMR', comment: 'A control panel for hosting and managing game servers', icon: path.join(here, 'icon.png') };
+const LINUX_INFO = { slug: 'hamr', name: 'HAMR', comment: 'A control panel for hosting and managing game servers', icon: path.join(here, 'icon.png') };
 // Installed: data lives in the user's AppData, so updates and reinstalls never touch it.
 // Development: data/ in the project folder.
 function installedDataDir() {
@@ -30,10 +30,34 @@ const portable = app.isPackaged && existsSync(path.join(exeDir, 'portable.txt'))
 // Development copy (run from the source folder): a separate app identity, window profile and single-instance lock,
 // so it runs side by side with the installed release instead of focusing or replacing it.
 const dev = !app.isPackaged;
-// The profile (and the data folder inside it) keeps its pre-HAMR name in 0.15.0. 0.16.0 moves it to "HAMR"; this
-// version already uses that one if it's there, so it still finds everything after the move (src/platform/names.ts).
+// 0.16.0 data move: move the pre-HAMR data folder into HAMR\data on first start, ONLY when no game server is running
+// (runners keep writing logs to the old folder while alive); otherwise keep using the old folder and try again next start.
+function hasRunningServers(dir) {
+  try {
+    const rt = JSON.parse(readFileSync(path.join(dir, 'runtime.json'), 'utf-8'));
+    for (const entry of Object.values(rt ?? {})) {
+      if (entry?.pid) {
+        try {
+          process.kill(entry.pid, 0);
+          return true;
+        } catch {}
+      }
+    }
+  } catch {}
+  return false;
+}
 const hamrProfile = path.join(app.getPath('appData'), dev ? 'HAMR Dev' : 'HAMR');
 const oldProfile = path.join(app.getPath('appData'), LINUX ? (dev ? 'Server Forge Dev' : 'Server Forge') : dev ? 'Tavern Host Dev' : 'Tavern Host');
+const legacyGspData = path.join(app.getPath('appData'), 'Game Server Panel', 'data');
+if (!dev && !portable && !process.env.PANEL_DATA_DIR && !existsSync(path.join(hamrProfile, 'data'))) {
+  const srcData = existsSync(path.join(oldProfile, 'data')) ? path.join(oldProfile, 'data') : existsSync(legacyGspData) ? legacyGspData : null;
+  if (srcData && !hasRunningServers(srcData)) {
+    try {
+      mkdirSync(hamrProfile, { recursive: true });
+      renameSync(srcData, path.join(hamrProfile, 'data'));
+    } catch {}
+  }
+}
 app.setPath('userData', existsSync(path.join(hamrProfile, 'data')) ? hamrProfile : oldProfile);
 const dataDir = process.env.PANEL_DATA_DIR ?? (portable ? path.join(exeDir, 'data') : app.isPackaged ? installedDataDir() : path.join(root, 'data'));
 mkdirSync(dataDir, { recursive: true });
@@ -53,7 +77,7 @@ const PANEL_URL = `http://127.0.0.1:${readConfig().port ?? 8190}`;
 // the theme hue.
 app.commandLine.appendSwitch('force-color-profile', 'srgb');
 
-app.setAppUserModelId(dev ? 'TavernHost.Dev' : 'TavernHost');
+app.setAppUserModelId(dev ? 'HAMR.Dev' : 'HAMR');
 app.setName(dev ? 'HAMR Dev' : 'HAMR');
 const WINDOW_TITLE = dev ? 'HAMR – Development Panel' : 'HAMR';
 
@@ -726,50 +750,75 @@ async function newestRelease(repo, assetRe, timeout) {
 }
 
 /** Downloads the latest release's installer to a temp folder, checking its size and (when GitHub lists it) its SHA-256. */
-async function downloadLatestInstaller(repo, assetRe, onProgress) {
-  const found = await newestRelease(repo, assetRe);
+async function downloadLatestInstaller(repo, assetRe, onProgress, abortCtrl) {
+  const found = await newestRelease(repo, assetRe, 30_000);
   if (!found) throw new Error('No release with an installer has been published yet.');
   const { release, asset, version } = found;
   if (!isNewer(version, app.getVersion())) throw new Error(`You already have the latest version (${app.getVersion()}).`);
-  const dl = await fetch(asset.browser_download_url, { headers: { 'User-Agent': app.getName() } });
-  if (!dl.ok || !dl.body) throw new Error(`The download failed (${dl.status}).`);
-  const total = Number(dl.headers.get('content-length')) || asset.size || 0;
-  const dir = path.join(app.getPath('temp'), `tavern-update-${randomBytes(4).toString('hex')}`);
-  mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, asset.name);
-  const hash = createHash('sha256');
-  const out = createWriteStream(file);
-  let received = 0;
-  let lastSent = 0;
-  for await (const chunk of dl.body) {
-    hash.update(chunk);
-    received += chunk.length;
-    if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
-    if (Date.now() - lastSent > 200) {
-      lastSent = Date.now();
-      onProgress?.({ received, total, version });
+  const ac = abortCtrl ?? new AbortController();
+  let stalled = false;
+  let stallTimer = setTimeout(() => { stalled = true; ac.abort(); }, 45_000);
+  const bumpStall = () => { clearTimeout(stallTimer); stallTimer = setTimeout(() => { stalled = true; ac.abort(); }, 45_000); };
+  let dir = null;
+  try {
+    const dl = await fetch(asset.browser_download_url, { headers: { 'User-Agent': app.getName() }, signal: ac.signal });
+    if (!dl.ok || !dl.body) throw new Error(`The download failed (${dl.status}).`);
+    const total = Number(dl.headers.get('content-length')) || asset.size || 0;
+    dir = path.join(app.getPath('temp'), `tavern-update-${randomBytes(4).toString('hex')}`);
+    mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, asset.name);
+    const hash = createHash('sha256');
+    const out = createWriteStream(file);
+    let received = 0;
+    let lastSent = 0;
+    const started = Date.now();
+    for await (const chunk of dl.body) {
+      bumpStall();
+      hash.update(chunk);
+      received += chunk.length;
+      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+      const now = Date.now();
+      if (now - lastSent > 250) {
+        lastSent = now;
+        const elapsed = Math.max(0.5, (now - started) / 1000);
+        const speed = received / elapsed;
+        onProgress?.({ received, total, version, speed, slow: elapsed > 8 && speed < 100 * 1024 });
+      }
     }
+    await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
+    if (asset.size && received !== asset.size) throw new Error('The download was incomplete. Try again.');
+    const digest = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest ?? '');
+    if (digest && digest[1].toLowerCase() !== hash.digest('hex')) {
+      rmSync(dir, { recursive: true, force: true });
+      throw new Error("The downloaded installer doesn't match the release's checksum, so it wasn't run.");
+    }
+    onProgress?.({ received, total, version, speed: 0, slow: false });
+    return { file, version, notes: release.body ?? '' };
+  } catch (err) {
+    if (dir) try { rmSync(dir, { recursive: true, force: true }); } catch {}
+    if (stalled) throw new Error('The download stalled (no data for 45 seconds). Try again, or use "Update from file…".');
+    if (ac.signal.aborted) throw new Error('Update download cancelled.');
+    throw err;
+  } finally {
+    clearTimeout(stallTimer);
   }
-  await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
-  if (asset.size && received !== asset.size) throw new Error('The download was incomplete. Try again.');
-  const digest = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest ?? '');
-  if (digest && digest[1].toLowerCase() !== hash.digest('hex')) {
-    rmSync(dir, { recursive: true, force: true });
-    throw new Error("The downloaded installer doesn't match the release's checksum, so it wasn't run.");
-  }
-  onProgress?.({ received, total, version });
-  return { file, version, notes: release.body ?? '' };
 }
 
 let updating = false;
+let updateAbort = null;
+ipcMain.handle('cancel-update', () => {
+  if (updateAbort) updateAbort.abort();
+  return true;
+});
 ipcMain.handle('install-update', async () => {
   if (!app.isPackaged) throw new Error('Updates install only in the installed HAMR (this is the development panel).');
   if (updating) throw new Error('The update is already downloading.');
   if (oldStyleRunners()) throw new Error('Some Java/Bedrock servers are still running under the old version. Stop them first, or update from a file.');
   updating = true;
+  updateAbort = new AbortController();
   try {
     updateLog('downloading the latest release from GitHub');
-    const { file, version } = await downloadLatestInstaller(RELEASES, INSTALLER_ASSET, (p) => win?.webContents.send('update-progress', p)).catch((err) => {
+    const { file, version } = await downloadLatestInstaller(RELEASES, INSTALLER_ASSET, (p) => win?.webContents.send('update-progress', p), updateAbort).catch((err) => {
       updateLog(`download failed: ${err.message}`);
       throw err;
     });
@@ -780,6 +829,7 @@ ipcMain.handle('install-update', async () => {
     return { version };
   } finally {
     updating = false;
+    updateAbort = null;
   }
 });
 

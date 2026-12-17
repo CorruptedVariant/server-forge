@@ -3,7 +3,7 @@
 // Uses the same install code as HAMR (compiled to dist/), so both sides lay out mods identically.
 import { app, BrowserWindow, dialog, ipcMain, shell, Menu, nativeImage, safeStorage } from 'electron';
 import { createDownloadMonitor } from './download-monitor.js';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, createWriteStream, mkdtempSync, cpSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, renameSync, createWriteStream, mkdtempSync, cpSync, statSync } from 'node:fs';
 import { randomBytes, createHash } from 'node:crypto';
 import { execFileSync, spawn } from 'node:child_process';
 import path from 'node:path';
@@ -16,7 +16,7 @@ const lib = (p) => import(pathToFileURL(path.join(root, 'dist', p)).href);
 const LINUX = process.platform === 'linux';
 const host = await lib('platform/host.js');
 const linuxApp = LINUX ? await lib('platform/linux-app.js') : null;
-const LINUX_INFO = { slug: 'sf-mod-manager', name: 'HAMR Mods', comment: "Keeps your mods matched to your game servers", icon: path.join(here, 'icon.png') };
+const LINUX_INFO = { slug: 'hamr-mods', name: 'HAMR Mods', comment: "Keeps your mods matched to your game servers", icon: path.join(here, 'icon.png') };
 const sync = await lib('modsync/sync.js');
 const mc = await lib('modsync/minecraft.js');
 const pal = await lib('modsync/palworld.js');
@@ -29,12 +29,17 @@ const modDownloads = await lib('platform/mod-downloads.js');
 // taskbar identity, so it runs next to the installed app (the one-copy lock is per data folder) and never touches the
 // installed app's settings, links or profiles. The game folders are still the real ones.
 const DEV = !app.isPackaged;
-app.setAppUserModelId(DEV ? 'TavernClientModManager.Dev' : 'TavernClientModManager');
-// Pin the pre-rebrand profile before changing the display name, including installed copies.
-// The explicit override is used for isolated smoke tests; never touch real settings in those runs.
-// HAMR Mods' own folder once 0.16.0 has moved the settings there; until then the pre-rename one.
+app.setAppUserModelId(DEV ? 'HAMRMods.Dev' : 'HAMRMods');
+// 0.16.0 data move: migrate settings from "Tavern Client Mod Manager" to "HAMR Mods" on first start.
 const hamrModsDir = path.join(app.getPath('appData'), DEV ? 'HAMR Mods (dev)' : 'HAMR Mods');
-app.setPath('userData', process.env.MOD_FORGE_DATA_DIR || (existsSync(path.join(hamrModsDir, 'settings.json')) ? hamrModsDir : path.join(app.getPath('appData'), DEV ? 'Tavern Client Mod Manager (dev)' : 'Tavern Client Mod Manager')));
+const oldModsDir = path.join(app.getPath('appData'), DEV ? 'Tavern Client Mod Manager (dev)' : 'Tavern Client Mod Manager');
+if (!DEV && !process.env.MOD_FORGE_DATA_DIR && !existsSync(path.join(hamrModsDir, 'settings.json')) && existsSync(path.join(oldModsDir, 'settings.json'))) {
+  try {
+    mkdirSync(hamrModsDir, { recursive: true });
+    renameSync(path.join(oldModsDir, 'settings.json'), path.join(hamrModsDir, 'settings.json'));
+  } catch {}
+}
+app.setPath('userData', process.env.MOD_FORGE_DATA_DIR || (existsSync(path.join(hamrModsDir, 'settings.json')) ? hamrModsDir : oldModsDir));
 app.setName('HAMR Mods');
 app.commandLine.appendSwitch('force-color-profile', 'srgb');
 // Linux, started from the AppImage: put the app in the home folder and the menu, then carry on from that copy.
@@ -752,31 +757,46 @@ handle('app-update', async (force) => {
 });
 
 let appUpdating = false;
+let appUpdateAbort = null;
+handle('cancel-app-update', () => {
+  if (appUpdateAbort) appUpdateAbort.abort();
+  return true;
+});
 handle('install-app-update', async () => {
   if (!app.isPackaged) throw new Error('Updates install only in the installed app (this copy runs from the source files).');
   if (valheimRunning()) throw new Error('Close Valheim first.');
   if (appUpdating) throw new Error('The update is already downloading.');
   appUpdating = true;
+  appUpdateAbort = new AbortController();
+  let stalled = false;
+  let stallTimer = setTimeout(() => { stalled = true; appUpdateAbort?.abort(); }, 45_000);
+  const bumpStall = () => { clearTimeout(stallTimer); stallTimer = setTimeout(() => { stalled = true; appUpdateAbort?.abort(); }, 45_000); };
+  let dir = null;
   try {
     const info = await fetchRelease();
     if (!info || !isNewer(info.version, app.getVersion())) throw new Error(`You already have the latest version (${app.getVersion()}).`);
-    const dl = await fetch(info.asset.browser_download_url, { headers: { 'User-Agent': app.getName() } });
+    const dl = await fetch(info.asset.browser_download_url, { headers: { 'User-Agent': app.getName() }, signal: appUpdateAbort.signal });
     if (!dl.ok || !dl.body) throw new Error(`The download failed (${dl.status}).`);
     const total = Number(dl.headers.get('content-length')) || info.asset.size || 0;
-    const dir = path.join(app.getPath('temp'), `tavern-update-${randomBytes(4).toString('hex')}`);
+    dir = path.join(app.getPath('temp'), `tavern-update-${randomBytes(4).toString('hex')}`);
     mkdirSync(dir, { recursive: true });
     const file = path.join(dir, info.asset.name);
     const hash = createHash('sha256');
     const out = createWriteStream(file);
     let received = 0;
     let lastSent = 0;
+    const started = Date.now();
     for await (const chunk of dl.body) {
+      bumpStall();
       hash.update(chunk);
       received += chunk.length;
       if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
-      if (Date.now() - lastSent > 200) {
-        lastSent = Date.now();
-        win?.webContents.send('update-progress', { received, total, version: info.version });
+      const now = Date.now();
+      if (now - lastSent > 250) {
+        lastSent = now;
+        const elapsed = Math.max(0.5, (now - started) / 1000);
+        const speed = received / elapsed;
+        win?.webContents.send('update-progress', { received, total, version: info.version, speed, slow: elapsed > 8 && speed < 100 * 1024 });
       }
     }
     await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
@@ -789,8 +809,15 @@ handle('install-app-update', async () => {
     runUpdateWithWindow(file, { product: 'HAMR Mods', version: info.version, note: 'Your mods and settings are kept.', cleanup: dir });
     setTimeout(() => app.quit(), 800);
     return { version: info.version };
+  } catch (err) {
+    if (dir) try { rmSync(dir, { recursive: true, force: true }); } catch {}
+    if (stalled) throw new Error('The download stalled (no data for 45 seconds). Try again later.');
+    if (appUpdateAbort?.signal.aborted) throw new Error('Update download cancelled.');
+    throw err;
   } finally {
+    clearTimeout(stallTimer);
     appUpdating = false;
+    appUpdateAbort = null;
   }
 });
 
@@ -1309,9 +1336,9 @@ achillesHandle('achilles-open-mod-page', async (_e, url) => {
   if (/^https:\/\/((www|next)\.)?nexusmods\.com\//.test(url)) openAchillesBrowser(url);
   else await shell.openExternal(url);
 });
-// Folders only (backups, data, the game folder), never files.
+// Local folders only (backups, data, the game folder), never files or UNC network paths.
 achillesHandle('achilles-open-folder', async (_e, folder) => {
-  if (typeof folder !== 'string' || !existsSync(folder) || !statSync(folder).isDirectory()) return 'Folder not found.';
+  if (typeof folder !== 'string' || /^(\\\\|\/\/)/.test(folder.trim()) || !path.isAbsolute(folder) || !existsSync(folder) || !statSync(folder).isDirectory()) return 'Folder not found.';
   return shell.openPath(folder);
 });
 

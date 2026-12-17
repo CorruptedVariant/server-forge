@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('desktop', {
   runInstaller: () => ipcRenderer.invoke('run-installer'),
   /** Downloads the latest HAMR release from GitHub and installs it (this app closes; the new version starts). */
   installUpdate: () => ipcRenderer.invoke('install-update'),
-  /** Called with { received, total, version } while the update downloads. */
+  /** Cancels an in-progress update download. */
+  cancelUpdate: () => ipcRenderer.invoke('cancel-update'),
+  /** Called with { received, total, version, speed, slow } while the update downloads. */
   onUpdateProgress: (fn) => ipcRenderer.on('update-progress', (_e, p) => fn(p)),
 });

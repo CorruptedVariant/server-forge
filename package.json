@@ -1,7 +1,7 @@
 {
-  "name": "tavern-host",
+  "name": "hamr",
   "productName": "HAMR",
-  "version": "0.16.0-beta.1",
+  "version": "0.17.0-beta.1",
   "description": "HAMR: a control panel for hosting and managing game servers.",
   "author": "CorruptedVariant",
   "private": true,
@@ -32,7 +32,7 @@
     "typescript": "^7.0.2"
   },
   "build": {
-    "appId": "com.gameserverpanel.app",
+    "appId": "com.corruptedvariant.hamr",
     "productName": "HAMR",
     "directories": {
       "output": "release"
@@ -74,16 +74,32 @@
         "rpm"
       ],
       "icon": "desktop/icon.png",
-      "executableName": "server-forge",
+      "executableName": "hamr",
       "category": "Game",
       "maintainer": "CorruptedVariant <75761168+Volatile111@users.noreply.github.com>",
       "artifactName": "HAMR-${version}-${arch}.${ext}",
       "synopsis": "A control panel for hosting and managing game servers"
     },
+    "deb": {
+      "fpm": [
+        "--replaces",
+        "tavern-host",
+        "--conflicts",
+        "tavern-host",
+        "--provides",
+        "tavern-host"
+      ]
+    },
     "rpm": {
       "fpm": [
         "--rpm-rpmbuild-define",
-        "_build_id_links none"
+        "_build_id_links none",
+        "--replaces",
+        "tavern-host",
+        "--conflicts",
+        "tavern-host",
+        "--provides",
+        "tavern-host"
       ]
     }
   },

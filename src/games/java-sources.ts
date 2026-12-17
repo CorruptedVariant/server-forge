@@ -30,7 +30,7 @@ export const FLAVORS: Flavor[] = [
 export type LaunchSpec = { kind: 'jar'; jar: string } | { kind: 'argsfile'; argsFile: string };
 
 async function getJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { headers: { 'User-Agent': 'TavernHost' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'HAMR/0.16.0 (https://github.com/CorruptedVariant/server-forge)' } });
   if (!res.ok) throw new Error(`Couldn't reach ${new URL(url).host} (HTTP ${res.status}).`);
   return (await res.json()) as T;
 }
@@ -49,7 +49,9 @@ async function manifest(): Promise<Manifest> {
   return data;
 }
 async function versionInfo(mc: string) {
-  const entry = (await manifest()).versions.find((v) => v.id === mc);
+  const m = await manifest();
+  const id = !mc || mc.toLowerCase() === 'latest' ? m.latest.release : mc;
+  const entry = m.versions.find((v) => v.id === id);
   if (!entry) throw new Error(`Minecraft ${mc} isn't a version Mojang lists.`);
   return getJson<{ javaVersion?: { majorVersion: number }; downloads?: { server?: { url: string } } }>(entry.url);
 }
@@ -162,8 +164,15 @@ function findArgsFile(dir: string, group: string): string | null {
  * Installs `flavor` for Minecraft `mc` into `dir` using `java`. Returns how to launch it and a short build label.
  * Existing worlds and settings in `dir` are left alone (installers only add server files).
  */
-export async function installFlavor(flavor: string, mc: string, dir: string, java: string, job: Job): Promise<{ launch: LaunchSpec; build: string }> {
+export async function installFlavor(flavor: string, mcInput: string, dir: string, java: string, job: Job): Promise<{ launch: LaunchSpec; build: string }> {
   mkdirSync(dir, { recursive: true });
+  let mc = mcInput.trim();
+  if (flavor !== 'bungeecord' && (!mc || mc.toLowerCase() === 'latest')) {
+    const versions = await listVersions(flavor);
+    mc = versions[0] ?? '';
+    if (!mc) throw new Error(`Could not find a Minecraft version for ${flavor}.`);
+    job.line(`Resolved "latest" to Minecraft ${mc}.`);
+  }
   switch (flavor) {
     case 'vanilla': {
       const url = (await versionInfo(mc)).downloads?.server?.url;
@@ -172,10 +181,27 @@ export async function installFlavor(flavor: string, mc: string, dir: string, jav
       return { launch: { kind: 'jar', jar: 'server.jar' }, build: mc };
     }
     case 'paper': {
-      const b = await getJson<{ id: number; channel: string; downloads: Record<string, { url: string; name: string }> }>(
-        `https://fill.papermc.io/v3/projects/paper/versions/${encodeURIComponent(mc)}/builds/latest`,
-      );
-      const file = b.downloads['server:default'];
+      let b: { id: number; channel: string; downloads: Record<string, { url: string; name: string }> } | null = null;
+      try {
+        b = await getJson<{ id: number; channel: string; downloads: Record<string, { url: string; name: string }> }>(
+          `https://fill.papermc.io/v3/projects/paper/versions/${encodeURIComponent(mc)}/builds/latest`,
+        );
+      } catch (err) {
+        // If "latest" resolved to a brand-new Minecraft version that Paper lists before its first build exists, try the next version down.
+        if (!mcInput.trim() || mcInput.trim().toLowerCase() === 'latest') {
+          const versions = await listVersions('paper');
+          for (const candidate of versions.slice(1, 6)) {
+            try {
+              b = await getJson(`https://fill.papermc.io/v3/projects/paper/versions/${encodeURIComponent(candidate)}/builds/latest`);
+              mc = candidate;
+              job.line(`Paper has no build for ${versions[0]} yet; using ${mc} instead.`);
+              break;
+            } catch {}
+          }
+        }
+        if (!b) throw err;
+      }
+      const file = b.downloads['server:default'] ?? Object.values(b.downloads)[0];
       if (!file) throw new Error(`Paper has no download for ${mc}.`);
       if (b.channel && b.channel !== 'STABLE') job.line(`Note: Paper marks this build as ${b.channel.toLowerCase()} (not yet stable).`);
       await download(file.url, path.join(dir, 'server.jar'), `Paper ${mc} build ${b.id}`, job);

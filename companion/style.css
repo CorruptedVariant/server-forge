@@ -1,44 +1,51 @@
 :root {
   color-scheme: dark;
-  --hue: 214;
-  --bg: hsl(var(--hue) 24% 6%);
-  --panel: hsl(var(--hue) 22% 9%);
-  --panel-2: hsl(var(--hue) 22% 12%);
-  --border: hsl(var(--hue) 27% 18%);
-  --text: hsl(var(--hue) 45% 92%);
-  --muted: hsl(var(--hue) 12% 60%);
-  --accent: hsl(var(--hue) 84% 58%);
-  --accent-strong: hsl(var(--hue) 85% 38%);
+  --hue: 192;
+  --bg: #0f1117;
+  --panel: #161922;
+  --panel-2: #1d212d;
+  --border: #2a3040;
+  --text: #eceef5;
+  --muted: #9aa2b5;
+  --accent: #2bc8e8;
+  --accent2: #9df3ee;
+  --accent-strong: #1e90a8;
+  --onAccent: #04121a;
+  --g1: #8ff5e4; --g2: #2fd3c0; --g3: #3b8cf5;
+  --glow2: #2a5cf0;
   --green: #22c55e;
   --red: #ef4444;
   --mono: "Cascadia Mono", Consolas, monospace;
 }
+:root.theme-graphite {
+  --bg: #0c0d13;
+  --panel: #13151e;
+  --panel-2: #1a1d28;
+  --border: #272b3b;
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; }
-/* Three columns like Tavern Host: credit left, brand centred, buttons right. */
-header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid var(--border); background: var(--panel); }
-.top-left { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
-.top-left .version { font: 600 12px var(--mono); color: var(--accent); }
-.beta-badge { display: inline-block; margin-left: 8px; padding: 0 7px; border-radius: 999px; font: 700 10px/17px var(--mono); letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px; color: #60a5fa; border: 1px solid color-mix(in srgb, #60a5fa 55%, transparent); background: color-mix(in srgb, #60a5fa 12%, transparent); cursor: help; }
-.top-left .credit { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Centre the name itself: shift the group left by half the logo + gap, so the logo sits outside the middle. */
-.top-center { display: flex; align-items: center; gap: 4px; transform: translateX(-20px); }
-.top-right { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-width: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; padding: 10px; gap: 10px; }
+/* Compact HAMR header: brand + version + credit on the left, actions on the right. */
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
+.top-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-logo { width: 30px; height: 30px; flex: none; filter: hue-rotate(calc((var(--hue) - 214) * 1deg)); }
+.brand-stack { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.brand-row { display: flex; align-items: center; gap: 8px; }
+.brand-name { font: 800 17px/1 "Segoe UI", system-ui, sans-serif; letter-spacing: .04em; color: var(--accent); }
+.brand-name span { color: var(--text); font-weight: 500; letter-spacing: 0; }
+.brand-row .version { font: 600 11.5px var(--mono); color: var(--muted); }
+.beta-badge { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font: 700 10px/17px var(--mono); letter-spacing: .06em; text-transform: uppercase; vertical-align: 1px; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); cursor: help; }
+.brand-stack .credit { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.top-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .top-right button { white-space: nowrap; }
-/* Too narrow for all three: the version/credit column goes (it's also in About & help) and the name moves left. */
-@media (max-width: 1080px) {
-  header { grid-template-columns: auto minmax(0, 1fr); }
-  .top-left { display: none; }
-  .top-center { transform: none; }
+@media (max-width: 900px) {
+  .brand-stack .credit { display: none; }
 }
-.brand { display: flex; align-items: center; gap: 10px; font: 700 21px "Segoe UI", system-ui, sans-serif; color: var(--accent); }
-.brand img { width: 30px; height: 30px; }
-.brand span { color: var(--text); font-weight: 400; }
 .spacer { flex: 1; }
-main { flex: 1; overflow-y: auto; padding: 18px 20px; display: grid; gap: 14px; align-content: start; }
-.card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+main { flex: 1; overflow-y: auto; padding: 16px; display: grid; gap: 14px; align-content: start; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; }
+.card { background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
 h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .head h3 { margin: 0 auto 0 0; }
@@ -116,6 +123,10 @@ details.nexus form { margin-top: 8px; }
   background: linear-gradient(to right, hsl(0 85% 55%), hsl(60 85% 55%), hsl(120 85% 45%), hsl(180 85% 45%), hsl(240 85% 60%), hsl(300 85% 55%), hsl(359 85% 55%));
 }
 .hue-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .4); }
+.theme-presets { display: grid; gap: 6px; margin-bottom: 10px; }
+.preset-btn { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; }
+.preset-btn.active { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.preset-dot { width: 14px; height: 14px; border-radius: 50%; flex: none; border: 1px solid rgba(255,255,255,.3); }
 .theme-swatches { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
 .theme-swatches button { width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); }
 .theme-pop .ghost { width: 100%; }

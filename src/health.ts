@@ -349,6 +349,38 @@ async function checkPublicIp() {
 }
 
 export function startHealthChecks() {
+  events.on('log-spam', ({ serverId, count }: { serverId: string; count: number }) => {
+    const inst = listInstances().find((i) => i.id === serverId);
+    const name = inst?.record.name ?? 'Server';
+    raise({
+      id: `log-spam:${serverId}`,
+      serverId,
+      level: 'warn',
+      title: `"${name}" is repeating log lines (${count.toLocaleString()}×)`,
+      detail: 'An add-on or mod is spamming the console, which can cause lag. HAMR is collapsing repeats to protect disk space; check the Console tab.',
+    });
+  });
+  events.on('bedrock-listener-missing', ({ serverId, host, port }: { serverId: string; host: string; port: number }) => {
+    const inst = listInstances().find((i) => i.id === serverId);
+    const name = inst?.record.name ?? 'Server';
+    raise({
+      id: `bedrock-listener:${serverId}`,
+      serverId,
+      level: 'error',
+      title: `"${name}" is not listening on TCP ${host}:${port}`,
+      detail: 'Bedrock reported started, but its NetherNet TCP port is not answering. Players will not be able to join — check server-ip or restart the server.',
+    });
+  });
+  events.on('bedrock-listener-ok', ({ serverId }: { serverId: string }) => {
+    clear(`bedrock-listener:${serverId}`);
+  });
+  events.on('state', (serverId: string) => {
+    const inst = listInstances().find((i) => i.id === serverId);
+    if (!inst || inst.status === 'stopped' || inst.status === 'crashed') {
+      clear(`log-spam:${serverId}`);
+      clear(`bedrock-listener:${serverId}`);
+    }
+  });
   setTimeout(() => checkPublicIp().catch(() => {}), 60_000).unref();
   setInterval(() => checkPublicIp().catch(() => {}), PUBLIC_IP_INTERVAL).unref();
   const minute = () => {

@@ -21,8 +21,10 @@ COPY scripts ./scripts
 COPY package.json CHANGELOG.md ./
 COPY docker/container.mjs ./container.mjs
 COPY docker/freshclam.conf ./freshclam.conf
+# Paths stay /srv/server-forge and /opt/server-forge: existing installs (compose files, TrueNAS apps) mount their
+# state there. Moving them to /srv/hamr needs a migration for those mounts first (RENAME-0.16.md, step 9).
 ENV NODE_ENV=production PANEL_CONTAINER=1 PANEL_DATA_DIR=/srv/server-forge/data HOME=/srv/server-forge TMPDIR=/srv/server-forge/tmp
-LABEL org.opencontainers.image.title="Server Forge" org.opencontainers.image.description="Game server control panel (web UI on HTTPS 8191)" org.opencontainers.image.source="https://github.com/CorruptedVariant/server-forge"
+LABEL org.opencontainers.image.title="HAMR" org.opencontainers.image.description="Game server control panel (web UI on HTTPS 8191)" org.opencontainers.image.source="https://github.com/CorruptedVariant/server-forge"
 USER 3002:3002
 STOPSIGNAL SIGTERM
 EXPOSE 8191/tcp

@@ -1,11 +1,11 @@
 {
-  "appId": "com.tavernhost.clientmodmanager",
+  "appId": "com.corruptedvariant.hamr-mods",
   "productName": "HAMR Mods",
   "directories": {
     "output": "release"
   },
   "extraMetadata": {
-    "name": "tavern-client-mod-manager",
+    "name": "hamr-mods",
     "productName": "HAMR Mods",
     "version": "0.8.0",
     "main": "companion/main.js"
@@ -47,16 +47,32 @@
       "rpm"
     ],
     "icon": "companion/icon.png",
-    "executableName": "sf-mod-manager",
+    "executableName": "hamr-mods",
     "category": "Game",
     "maintainer": "CorruptedVariant <75761168+Volatile111@users.noreply.github.com>",
     "artifactName": "HAMR-Mods-${version}-${arch}.${ext}",
     "synopsis": "Keeps your mods matched to your game servers"
   },
+  "deb": {
+    "fpm": [
+      "--replaces",
+      "tavern-client-mod-manager",
+      "--conflicts",
+      "tavern-client-mod-manager",
+      "--provides",
+      "tavern-client-mod-manager"
+    ]
+  },
   "rpm": {
     "fpm": [
       "--rpm-rpmbuild-define",
-      "_build_id_links none"
+      "_build_id_links none",
+      "--replaces",
+      "tavern-client-mod-manager",
+      "--conflicts",
+      "tavern-client-mod-manager",
+      "--provides",
+      "tavern-client-mod-manager"
     ]
   }
 }

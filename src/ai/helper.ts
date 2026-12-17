@@ -269,7 +269,7 @@ class Helper {
           const after: string[] = [];
           for (const l of lines.slice(at + 1)) {
             if (l.startsWith('> ')) break;
-            if (/\[THCHAT\]|^\[Chat\]/.test(l)) continue;
+            if (/\[(TH|AC)[ _-]?CHAT\]|^\[Chat\]/i.test(l)) continue;
             after.push(stripStamp(l));
           }
           out = after.filter((l) => l.trim());

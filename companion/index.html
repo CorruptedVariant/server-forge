@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; frame-src http://127.0.0.1:*">
 <title>HAMR Mods</title>
+<script src="theme.js"></script>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 <script type="module" src="appearance.js"></script>
@@ -11,15 +12,19 @@
 <body>
 <div class="dev-banner" id="devBanner" hidden>DEVELOPMENT · running from source · its own settings and links (the game folders are the real ones)</div>
 <header>
-  <div class="top-left">
-    <span class="version" id="appVersion"></span>
-    <span class="credit">Created by CorruptedVariant · <a href="#" id="btnAbout">About &amp; help</a></span>
-  </div>
-  <div class="top-center">
-    <div class="brand"><img src="icon.png" alt=""> HAMR <span>Mods</span></div>
+  <div class="top-brand">
+    <img src="icon.png" alt="" class="brand-logo">
+    <div class="brand-stack">
+      <div class="brand-row">
+        <span class="brand-name">HAMR <span>Mods</span></span>
+        <span class="version" id="appVersion"></span>
+      </div>
+      <span class="credit">Created by CorruptedVariant · <a href="#" id="btnAbout">About &amp; help</a></span>
+    </div>
   </div>
   <div class="top-right">
-    <button type="button" class="small settings-btn" id="btnSettings" title="Settings and updates">⚙ Settings<span class="update-dot" id="settingsDot" hidden title="An update is available"></span></button>
+    <button id="btnSync" class="ghost small">⟳ Sync now</button>
+    <button id="btnPlay" class="play">▶ Play Valheim</button>
     <div class="theme-corner">
       <button type="button" class="small appearance-button" id="appAppearance" aria-pressed="false" title="Switch to Neon UI">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM20 2v4M18 4h4"/></svg>
@@ -27,18 +32,18 @@
       </button>
       <button type="button" class="theme-btn" id="btnTheme" title="Change colours" aria-label="Change colours" aria-expanded="false"></button>
       <div class="theme-pop" id="themePop" hidden>
-        <div class="theme-label">Colour</div>
+        <div class="theme-label">Theme</div>
+        <div class="theme-presets" id="themePresets"></div>
+        <div class="theme-label">Your own colour</div>
         <input type="range" id="themeHue" min="0" max="359" step="1" class="hue-slider">
         <div class="theme-swatches" id="themeSwatches"></div>
-        <button type="button" class="small ghost" id="themeReset">Reset to default blue</button>
         <div class="appearance-motion">
           <label class="toggle small"><input type="checkbox" id="appMotion"> Animate Neon UI</label>
           <p class="muted small" id="appearanceStatus" role="status">Classic UI uses fewer resources.</p>
         </div>
       </div>
     </div>
-    <button id="btnSync" class="ghost">⟳ Sync now</button>
-    <button id="btnPlay" class="play">▶ Play Valheim</button>
+    <button type="button" class="small settings-btn" id="btnSettings" title="Settings and updates">⚙ Settings<span class="update-dot" id="settingsDot" hidden title="An update is available"></span></button>
   </div>
 </header>
 
@@ -48,13 +53,14 @@
     <span class="spacer"></span>
     <a href="#" id="updateNotes">What's new</a>
     <button class="small primary" id="btnInstallAppUpdate">Update now</button>
+    <button class="small" id="btnCancelAppUpdate" hidden>Cancel</button>
   </div>
 
   <section class="card" id="addServerCard">
     <h3>Add a server</h3>
     <p class="muted">Paste the link from the server owner (their HAMR → the server's Mods tab → Share mods with players). Works for Valheim, Minecraft Java, Minecraft Bedrock, Satisfactory, Terraria (tModLoader), Space Engineers, Factorio, Palworld, Enshrouded, V Rising, Project Zomboid and 7 Days to Die servers.</p>
     <form id="linkForm" class="row">
-      <input id="linkInput" placeholder="thmods://192.168.1.50:8191/…" spellcheck="false" autocomplete="off">
+      <input id="linkInput" placeholder="hamrmods://192.168.1.50:8191/…" spellcheck="false" autocomplete="off">
       <button class="primary" type="submit">Add server</button>
     </form>
     <p class="muted small">Want to run your own server? <a href="https://github.com/CorruptedVariant/server-forge/releases/latest" target="_blank" rel="noopener">Get HAMR</a>: the free server panel these share links come from.</p>

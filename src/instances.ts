@@ -67,7 +67,7 @@ function wineTail(file: string): string[] {
 // servers). So the installed app gives runners a copy of what Node mode needs, in the data folder, one per version,
 // under a different name ("Tavern Host Runner.exe"). Updates then never touch a running server.
 
-const RUNNER_EXE = bin('Tavern Host Runner.exe', 'server-forge-runner');
+const RUNNER_EXE = bin('HAMR Runner.exe', 'hamr-runner');
 const RUNTIME_FILES = isLinux ? ['libffmpeg.so', 'icudtl.dat', 'snapshot_blob.bin', 'v8_context_snapshot.bin'] : ['ffmpeg.dll', 'icudtl.dat', 'snapshot_blob.bin', 'v8_context_snapshot.bin'];
 const PANEL_VERSION: string = (() => {
   try {
@@ -397,19 +397,30 @@ class ServerInstance {
   private readLog() {
     if (!existsSync(this.logFile)) return;
     const size = statSync(this.logFile).size;
-    if (size < this.logOffset) this.resetLog(); // file was recreated
+    if (size < this.logOffset) {
+      // Log rolled over while running: keep parser state (ready/players), just read from the start of the new file.
+      if (this.isRunning) {
+        this.logOffset = 0;
+        this.partial = '';
+      } else {
+        this.resetLog();
+      }
+    }
     if (size === this.logOffset) return;
 
     const fd = openSync(this.logFile, 'r');
     try {
-      const buf = Buffer.alloc(size - this.logOffset);
+      const toRead = Math.min(size - this.logOffset, 2 * 1024 * 1024);
+      const buf = Buffer.alloc(toRead);
       readSync(fd, buf, 0, buf.length, this.logOffset);
-      this.logOffset = size;
+      this.logOffset += toRead;
       const lines = (this.partial + buf.toString('utf-8')).split(/\r?\n/);
       this.partial = lines.pop() ?? '';
       for (const raw of lines) {
         // Some servers (Sponge, BungeeCord) colour their output with terminal escape codes; show plain text.
         const line = raw.replace(ANSI_CODES, '');
+        const rep = /\[runner [^\]]+\] \(previous line repeated (\d+) times?\)/.exec(line);
+        if (rep && Number(rep[1]) >= 100) events.emit('log-spam', { serverId: this.id, count: Number(rep[1]) });
         // Chat from the Bedrock relay pack: save it, and show it in the console as a readable line.
         const chat = parseChatLine(line);
         if (chat) {
@@ -473,8 +484,46 @@ class ServerInstance {
     this.tailTimer = null;
   }
 
+  private hungShutdownActive = false;
+
+  private async handleHungShutdown() {
+    if (this.hungShutdownActive || this.busy || !this.pid) return;
+    this.hungShutdownActive = true;
+    const pid = this.pid;
+    const startedAt = this.startedAt;
+    try {
+      this.note('Server started shutting down on its own ("Stopping server...") and hung for over 90 seconds; forcing it to close and treating as a crash.');
+      await forceKill(pid);
+      await waitForExit(pid, 10_000);
+      this.pid = null;
+      this.startedAt = null;
+      this.stopWatching();
+      try {
+        this.readLog();
+      } catch {}
+      if (this.module.diagnose) {
+        try {
+          this.diagnosis = this.module.diagnose(this.record, this.logFile, (startedAt ?? Date.now() - 3600_000) - 60_000) as typeof this.diagnosis;
+        } catch {}
+      }
+      this.setStatus('crashed', 'The server hung while shutting down on its own (watchdog freeze).');
+      events.emit('force-stopped', this.id);
+      this.maybeAutoRestart();
+    } finally {
+      this.hungShutdownActive = false;
+    }
+  }
+
   private checkAlive() {
-    if (!this.pid || isAlive(this.pid)) return;
+    if (!this.pid) return;
+    if (isAlive(this.pid)) {
+      // Catch Bedrock watchdog shutdown hangs where the game logs "Stopping server..." on its own and freezes forever.
+      const stoppingSince = this.parser.state().extra?.stoppingSince;
+      if (typeof stoppingSince === 'number' && !this.busy && (this.status === 'running' || this.status === 'starting') && Date.now() - stoppingSince > 90_000) {
+        void this.handleHungShutdown();
+      }
+      return;
+    }
     if (this.status === 'stopping') return; // stop() handles it
     const startedAt = this.startedAt;
     this.pid = null;
@@ -1079,7 +1128,7 @@ function saveServers() {
 // its server folders in a shared file, and no panel may use a folder another panel lists (or one inside it, or around
 // it), so one can never start, update or delete another's servers.
 
-const FOLDER_REGISTRY = isLinux ? path.join(stateFolder(), 'panel-folders.json') : path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'Tavern Host', 'panel-folders.json');
+const FOLDER_REGISTRY = isLinux ? path.join(stateFolder(), 'panel-folders.json') : path.join(process.env.LOCALAPPDATA ?? os.homedir(), 'HAMR', 'panel-folders.json');
 // Panels from 0.16.0 on keep the list in HAMR's own folder: read both, so panels of either version see each other.
 const REGISTRY_FILES = [
   ...new Set([

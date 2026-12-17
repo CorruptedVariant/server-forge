@@ -3,6 +3,8 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, cpSync
 import { bin, isLinux } from '../platform/host.ts';
 import path from 'node:path';
 import os from 'node:os';
+import net from 'node:net';
+import { events } from '../events.ts';
 import type { GameModule, LogParser, LogState, Player, PropertyEntry, ServerRecord, Settings, SettingField } from './types.ts';
 import { parseTemplate, readProperties, writeProperties, backupFile, type PropertyInfo } from '../properties.ts';
 import { downloadFile, extractZip, formatBytes } from '../download.ts';
@@ -84,6 +86,7 @@ function createBedrockParser(): LogParser {
   let version: string | null = null;
   let levelName: string | null = null;
   let port: string | null = null;
+  let stoppingSince: number | null = null;
   let players = new Map<string, Player>();
   const known: Record<string, string> = {};
 
@@ -95,10 +98,18 @@ function createBedrockParser(): LogParser {
       let x: RegExpExecArray | null;
       if (/^Starting Server/.test(msg)) {
         ready = false;
+        stoppingSince = null;
         players = new Map();
-      } else if (/^Server started\./.test(msg)) ready = true;
-      else if (/^(Stopping server|Quit correctly)/.test(msg)) {
+      } else if (/^Server started\./.test(msg)) {
+        ready = true;
+        stoppingSince = null;
+      } else if (/^Stopping server/.test(msg)) {
         ready = false;
+        stoppingSince ??= Date.now();
+        players = new Map();
+      } else if (/^Quit correctly/.test(msg)) {
+        ready = false;
+        stoppingSince = null;
         players = new Map();
       } else if ((x = /^Version:? (\S+)/.exec(msg))) version = x[1];
       else if ((x = /^Level Name: (.+)$/.exec(msg))) levelName = x[1];
@@ -111,10 +122,23 @@ function createBedrockParser(): LogParser {
     },
     state(): LogState {
       const list = [...players.values()];
-      return { ready, players: list, playerCount: list.length, version, lastSave: null, extra: { levelName, port } };
+      return { ready, players: list, playerCount: list.length, version, lastSave: null, extra: { levelName, port, stoppingSince } };
     },
     knownPlayers: () => ({ ...known }),
   };
+}
+
+function probeTcp(host: string, port: number, timeoutMs = 2000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const sock = net.createConnection({ host, port });
+    const done = (ok: boolean) => {
+      sock.destroy();
+      resolve(ok);
+    };
+    sock.setTimeout(timeoutMs, () => done(false));
+    sock.once('connect', () => done(true));
+    sock.once('error', () => done(false));
+  });
 }
 
 // ---------- install / update ----------
@@ -520,6 +544,25 @@ export const bedrock: GameModule = {
   world: {
     read: (record) => readWorldSettings(record.installDir, levelName(record)),
     write: (record, changes) => writeWorldSettings(record.installDir, levelName(record), changes),
+  },
+
+  async onReady(record, note) {
+    // Verify NetherNet TCP listener actually bound on server-port (RakNet is UDP-only, so skip when transport=raknet).
+    const props = readProperties(propertiesFile(record)).values;
+    if ((props.get('transport') ?? '').trim().toLowerCase() === 'raknet') return;
+    const port = Number(props.get('server-port') || 19132);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return;
+    const rawIp = (props.get('server-ip') ?? '').trim();
+    const host = rawIp && rawIp !== '0.0.0.0' && rawIp !== '::' ? rawIp : '127.0.0.1';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (await probeTcp(host, port, 2000)) {
+        events.emit('bedrock-listener-ok', { serverId: record.id });
+        return;
+      }
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 2000));
+    }
+    note(`Warning: Bedrock reported started, but nothing is listening on TCP ${host}:${port} (NetherNet). Players may not be able to join — check server-ip or restart.`);
+    events.emit('bedrock-listener-missing', { serverId: record.id, host, port });
   },
 
   accessLists: [

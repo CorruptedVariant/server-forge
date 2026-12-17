@@ -1,5 +1,25 @@
 # Changelog
 
+## HAMR 0.17.0-beta.1
+
+Admin Core chat relay support, security fixes, reliability improvements, HAMR Mods redesign, and the full internal rename.
+
+- **Security:**
+  - Restricted linked-panel headers (`x-hamr-panel-id`, `x-hamr-user`) to node-link API keys (or keys with `panel.settings`), preventing low-privilege API keys from reading team activity/linked panels or spoofing caller names.
+  - Blocked UNC network paths in HAMR Mods' Achilles folder opener (`achilles-open-folder`) to prevent accidental SMB/NTLM leaks.
+  - Updated `SECURITY.md` for HAMR and the current repository.
+- **Updater reliability:** both HAMR and HAMR Mods now show live download speed, warn when GitHub is throttling, time out if a download stalls for 45 seconds, and include a **Cancel** button. Fixed **"Update from a file…"** falsely warning that `HAMR-Setup-*.exe` installers weren't recognized.
+- **Log protection & spam warnings:** the server runner now collapses repeated identical lines (even with changing timestamps) and rolls `server.log` over at 50 MB so add-on error spam can't fill the disk. Heavy repeat spam raises a health warning on the server page.
+- **Bedrock reliability:**
+  - Hung watchdog shutdowns (`"Stopping server..."` stuck for >90 s) are now force-stopped and handled as a crash (with diagnosis and auto-restart if enabled).
+  - After Bedrock reports started, HAMR verifies the NetherNet TCP port is actually listening and raises a health error if it isn't.
+- **Minecraft Java installs:** resolved `"latest"` cleanly for Vanilla and Paper (with fallback if Paper hasn't published a build for the newest Minecraft version yet) and sent a proper HAMR User-Agent to PaperMC Fill v3.
+- **TrueNAS / container cleanup:** `moveToTrash` now deletes directly in container mode instead of accumulating unemptied Trash files.
+- **Admin Core chat relay:** HAMR now reads Admin Core's new `[ACCHAT]` chat lines as well as the old `[THCHAT]` ones, so in-game chat keeps reaching the Chat tab and Discord after Admin Core's rename. If HAMR's own chat relay and Admin Core both report the same message, it's only shown once.
+- **Silenced `where.exe` stderr noise** in `panel.err.log` on systems without Claude/Codex CLI installed.
+- **HAMR Mods redesign:** matched HAMR's layout and VAYTA theme presets (Neon blue, Orange, Graphite + colour wheel) in both Classic and Neon UI, with a compact top bar and updated `hamrmods://` placeholder.
+- **Full internal rename (`0.16.0`):** switched app IDs (`com.corruptedvariant.hamr`, `com.corruptedvariant.hamr-mods`), `AppUserModelId` (`HAMR` / `HAMRMods`, taskbar pins may need re-pinning), runner name (`HAMR Runner.exe` / `hamr-runner`), Windows firewall rule (`HAMR (remote access)`), Linux slugs (`hamr` / `hamr-mods`) with deb/rpm package replacement metadata, the Docker image title (its internal paths stay `/srv/server-forge` so existing containers and TrueNAS apps keep their data), installer cleanup of old `com.gameserverpanel.app` uninstall entries/shortcuts, and automatic data-folder migration to `HAMR\data` on first start when no game servers are running.
+
 ## HAMR 0.16.0-beta.1
 
 Working together: see who else is on your systems and what they're doing, and open any server's files in Explorer.
