@@ -115,7 +115,7 @@ HAMR has an HTTP API for bots, dashboards and other programs: start and stop ser
 
 ## License
 
-HAMR and HAMR Mods are free to use, at home or at work, for as many servers as you like, under the [HAMR Freeware License](LICENSE). Modding your own copy and sharing your plugins is welcome, and so is earning from your own servers. Re-uploading, rebranding or selling HAMR, or running a hosting business on it, needs written permission. Software by others that comes with HAMR keeps its own license. HAMR before 0.18.0 and HAMR Mods before 0.9.0 were released under the GNU GPL 3.0.
+HAMR and HAMR Mods are free to use, at home or at work, for as many servers as you like, under the [HAMR Freeware License](LICENSE). Modding your own copy and sharing your plugins is welcome, and so is earning from your own servers. Re-uploading, rebranding or selling HAMR, or running a hosting business on it, needs written permission. Software by others that comes with HAMR keeps its own license. HAMR before 0.18.0 and HAMR Mods before 0.9.0 were released under the GNU GPL 3.0. The last of those stay available with their source code: [HAMR 0.17.0-beta.1](https://github.com/CorruptedVariant/hamr-releases/releases/tag/v0.17.0-beta.1) and [HAMR Mods 0.8.0](https://github.com/CorruptedVariant/sf-mod-manager-releases/releases/tag/v0.8.0).
 
 HAMR is not affiliated with Mojang, Microsoft, Iron Gate, Coffee Stain, Valve, Keen Software House, Re-Logic, Wube Software, Pocketpair, Keen Games, Stunlock Studios, The Indie Stone, The Fun Pimps, Discord, Thunderstore, Hexium, Nexus Mods or CurseForge.
 
