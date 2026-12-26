@@ -1,0 +1,256 @@
+HAMR Freeware License
+Version 1.0
+
+Copyright (c) 2026 Thomas Beree. All rights reserved.
+
+HAMR is made by Thomas Beree, known online as CorruptedVariant ("the author" in this
+license).
+
+In this license, "HAMR" means both apps: HAMR, the server panel, version 0.18.0 and
+later, and HAMR Mods, the player app, version 0.9.0 and later. It covers the programs,
+their installers, packages and container images, and everything in them that the author
+made. It doesn't cover the software made by others that comes with HAMR or that HAMR
+downloads for you: each of those parts stays under its own license (section 6). Earlier
+versions, including the ones named Server Forge, SF Mod Manager and Tavern Host, were
+released under the GNU General Public License v3.0, and the copies people already have
+of those versions stay under it.
+
+0. Official copies only
+
+   This license, and every promise in it, only covers official copies of HAMR: ones
+   you got from
+     - https://corruptedcraft.net,
+     - https://github.com/CorruptedVariant/hamr-releases,
+     - https://github.com/CorruptedVariant/sf-mod-manager-releases (HAMR Mods),
+     - https://github.com/CorruptedVariant/server-forge (kept for older copies that
+       still look for updates there),
+     - HAMR's own update feature, updating an official copy, or
+     - your own household's or organisation's internal copy of an official installer
+       or container image (section 1),
+   or from anywhere else the author names in writing as an official source.
+
+   A copy from anywhere else is not licensed to you, and nothing in this license
+   applies to it, including the promises in section 10. Unofficial copies may also have
+   been changed or infected, so don't run them. HAMR is free, so to be covered, delete
+   the unofficial copy and download an official one.
+
+1. Free to use
+
+   You may download an official copy of HAMR, install it and use it for free, on as
+   many computers as you like, for personal use or for work. You never have to pay for
+   it.
+
+   A household, business, school or other organisation may keep an unchanged official
+   installer or container image on its own computers or private network and install it
+   for its own members, staff or students. That is not redistribution, as long as it is
+   not offered to anyone outside it.
+
+2. Running servers with HAMR
+
+   You may use HAMR to run any game servers you like, private or public, for friends,
+   a community or anyone else. That includes:
+     - giving other people accounts, API keys or link codes for your panel, and linking
+       your panels with other people's;
+     - running servers on computers or rented machines you control;
+     - earning from your own servers and community (for example donations, memberships,
+       ranks or a shop, where the game's own rules allow it).
+
+   What needs the author's written permission is selling HAMR itself: running a business
+   that rents out game servers or hosting to customers with HAMR as the control panel or
+   the software behind the service, or charging people for access to a HAMR panel
+   (section 4c). Splitting the cost of a machine or its power between the people who use
+   it isn't selling HAMR.
+
+   Your servers, worlds, mods, players and communities are yours. Nothing in this
+   license gives the author any right to them.
+
+3. Modding your own HAMR
+
+   You may mod your own installations of HAMR however you like: the ones on computers
+   you own, and the ones you control (for example your own linked systems, or the
+   computers you look after for your household or organisation under section 1). That
+   includes:
+     - adding your own plugins, add-ons, tools, scripts and themes, including plugins for
+       any plugin or mod system HAMR has now or adds later;
+     - changing, patching or extending its code and files, including unpacking your own
+       copy to do so, by hand or with the help of an AI;
+     - changing how it looks, its colours, layout and even its name on your own screen.
+   You may use your modded copies yourself, for any purpose this license allows.
+
+   You may make your own programs, bots, websites and tools that work with HAMR through
+   its API, share links or other connections.
+
+   You may share your own work: your plugins, add-ons, tools, themes, settings and
+   instructions, for free or for money, under whatever terms you choose, as long as
+   what you share contains none of HAMR's own code or files and does not remove or
+   replace its name, branding, license or copyright notice. Your own work stays yours.
+   This includes plugins made for HAMR's own plugin system once it has one: you may
+   make, install, change and share them on these same terms.
+
+   You may not share HAMR itself, changed or not, or a patch, patcher, installer or
+   other tool that contains HAMR's files or turns HAMR into a rebranded copy. Modding
+   your own copy is always subject to the rest of this license: a mod can't be used to
+   do anything section 4 forbids.
+
+4. What you may not do without written permission from the author
+
+   a. Redistribute HAMR: upload it, mirror it or offer it for download anywhere (other
+      websites, download sites, app stores, package repositories, container registries,
+      file-sharing sites or bundles), whether changed or not. Link to an official
+      source instead (section 0).
+   b. Rebrand it: publish, present or sell HAMR, or a changed version of it, under
+      another name, logo or author, or say or imply that you made it.
+   c. Make money from it: sell HAMR, charge for access to it, put it behind a paywall,
+      bundle it with something you sell, or offer it as a paid or hosted service,
+      including as the control panel of a game server hosting business. (Earning from
+      your own servers and community is fine; see section 2.)
+   d. Remove or change this license or the copyright notice in any copy, or remove or
+      replace the HAMR name and branding in any copy you share or show as your own
+      work. (Changing your own copy's look for yourself is fine; see section 3.)
+   e. Take anything out of HAMR 0.18.0 or later, or HAMR Mods 0.9.0 or later, and put
+      it into other software: copy, extract, unpack or decompile its code, scripts,
+      interface, text, images or other files, or translate or rewrite them from those
+      copies, to use in anything else.
+      That includes earlier versions of HAMR released under the GNU General Public
+      License: their license covers what was in them, not anything taken from later
+      versions, and adding it to them doesn't put it under that license.
+   f. Feed HAMR to an AI or other automated tool to copy it: use its code, scripts or
+      other files, extracted or unpacked from HAMR, as training data for an AI model,
+      or have an AI or other tool read them in order to reproduce, rewrite or rebuild
+      HAMR or parts of it in other software.
+
+   Sections 4e and 4f are about taking HAMR into other software. They never stop you
+   modding your own installations under section 3, including with an AI's help.
+
+   If you'd like to do any of these (for example, to redistribute HAMR or build a
+   commercial product on it with a share of the revenue), contact the author.
+   Permission only counts if it is given in writing.
+
+   Always allowed: screenshots, videos, streams, reviews, tutorials, guides and
+   articles that show or talk about HAMR, including ones that earn money (for example
+   a monetised video), as long as they don't offer HAMR itself for download or claim
+   it as your own work.
+
+5. Source code
+
+   The source code of the versions this license covers is not published and is not
+   licensed to you. Nothing in this license gives you a right to it.
+
+6. Other people's software
+
+   HAMR includes software made by others (for example Electron, Chromium and Node.js, and
+   in the container image Linux packages such as Wine and ClamAV), each with its own
+   license. HAMR also downloads and runs software for you, such as game servers, SteamCMD,
+   Java, mod loaders, mods and add-ons. This license doesn't apply to any of them: each
+   stays under its own license and terms, and nothing in this license limits the rights
+   those licenses give you. In particular, parts under the GNU Lesser General Public
+   License may be replaced with your own modified versions, and you may reverse-engineer
+   HAMR as far as is needed to do that and to debug those changes.
+
+   The games belong to their makers. You are responsible for following each game's own
+   license and server rules (for example the Minecraft EULA). HAMR isn't affiliated with
+   or endorsed by them. HAMR can also use services you sign in to or connect yourself
+   (such as Steam, Discord, CurseForge, Nexus Mods, Claude and ChatGPT). Their own terms
+   apply to your use of them.
+
+7. No warranty
+
+   HAMR is provided "as is", without warranty of any kind, express or implied,
+   including the warranties of merchantability, fitness for a particular purpose and
+   non-infringement. You use it at your own risk. In no event will the author be
+   liable for any claim, damages or other liability arising from HAMR or its use,
+   including lost data, worlds, work or downtime, however caused, to the extent the law
+   allows.
+
+8. Ending
+
+   If you break this license, your permission to use HAMR ends, and you must stop using
+   and delete your copies. It comes back if you stop and fix the problem within 30 days
+   of being told about it, unless you have broken it before. Your worlds, servers and
+   other data stay yours either way.
+
+9. Changes to this license
+
+   The author may change this license at any time, and a change applies to every copy
+   of HAMR 0.18.0 or later and HAMR Mods 0.9.0 or later, including copies you already
+   have, not only to new versions. A change is published at
+   https://github.com/CorruptedVariant/hamr-releases, and HAMR checks there and shows it
+   to you. A change applies to you as soon as HAMR shows it to you, or as soon as you see
+   it published, whichever comes first. It only covers what you do from then on: nothing
+   you did before a change becomes a breach of this license because of it. If you don't
+   accept a change, stop using HAMR; using HAMR after it has been shown to you means you
+   accept it.
+
+   A change can never take away anything in section 10, and section 10 itself can't be
+   changed for any copy that has already been released.
+
+10. Your version stays yours
+
+   These promises are permanent. No change to this license can remove or weaken them.
+   They cover official copies (section 0).
+
+   a. Free stays free. A version of HAMR you got for free is free for you to use
+      forever. You will never owe money, a fee or a subscription for using it, or for
+      using the features it already has.
+   b. Paid stays paid for. If a version of HAMR is ever sold, what you bought stays
+      yours on the terms you bought it on. A one-time or lifetime purchase stays that
+      way and never turns into a subscription, and it never needs paying for again.
+   c. Charging only ever applies to new versions. If HAMR is ever charged for, that can
+      only cover versions released after the charge is announced, and you can always
+      choose not to get them.
+   d. Your copy keeps working. Your copy, and the servers it runs, won't be switched off,
+      locked, limited or stripped of features remotely, or because of a later change to
+      this license.
+   e. Updates are your choice. You never have to install an update or a newer version
+      to keep using the version you have. (Linked systems may need matching versions to
+      use a newer feature together.)
+   f. Your data is yours. Your servers, worlds, backups, settings and files stay yours,
+      and nothing in this license gives anyone else a right to them.
+   g. No data collection by the author. HAMR doesn't collect information about you, your
+      servers or your players for the author, and doesn't send any to the author. (It does
+      talk to services it needs or that you use with it: for example GitHub to check for
+      updates and license changes, a service that tells it your public IP address, the
+      sites games and mods are downloaded from, and the services you connect.) No change to
+      this license can make a version you have start collecting or sending information to
+      the author. If a later version ever collects any, it will say so clearly before you
+      install it, collecting will be off unless you switch it on, you can switch it off
+      again at any time, and it will only be in that version and newer ones.
+   h. The promises outlast the author. They bind the author and anyone who later owns,
+      takes over, buys or inherits HAMR or the rights to it. Any transfer of HAMR
+      happens subject to these promises.
+
+   Breaking the rules in section 4 can still end your permission under section 8. These
+   promises protect people who use HAMR; they don't allow anything section 4 forbids.
+
+   (They cover HAMR itself. Games, and services you use through HAMR, are run by other
+   companies on their own terms and prices.)
+
+11. Your players' information
+
+   A game server sees the people who connect to it. HAMR can keep records of them for you,
+   such as player names, account IDs, IP addresses, when they played and their chat. Those
+   records stay on your own systems and the systems and services you connect to them (for
+   example linked panels or Discord). The author never receives them.
+
+   Whoever runs the server decides what is kept and who can see it, and is responsible for
+   handling it properly: telling players where the law or the game's rules require it, and
+   not misusing or publishing it.
+
+12. The HAMR name and logo
+
+   "HAMR", "HAMR Mods" and the HAMR logo identify the author's software. You may use them
+   to refer to HAMR (for example in a review, a tutorial, your server's website or a link
+   to an official source). You may not use them, or anything confusingly similar, as the
+   name or logo of any other server management, game hosting or mod management software or
+   service, or of any fork, including software built from earlier versions of HAMR released
+   under the GNU General Public License, without written permission from the author. The GPL
+   gave rights to those versions' code, not to the names or logos.
+
+13. General
+
+   a. If any part of this license can't be enforced, the rest still applies, and that
+      part applies as far as the law allows, as close as possible to what it meant.
+   b. If the author doesn't enforce any part of this license at some point, that does
+      not give up the right to enforce it later, or against anyone else.
+   c. This license is governed by the laws of the State of Oklahoma and of the United
+      States, to the extent the law of your own country doesn't require otherwise.
